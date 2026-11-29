@@ -1,7 +1,7 @@
 const metaVersionTag = document.querySelector('meta[name="version"]');
 const APP_VERSION = metaVersionTag ? metaVersionTag.getAttribute('content') : "3.4.1";
 
-const ekranyKolejnosc = ['narzedzia', 'kalendarz', 'dziennik', 'notatki'];
+const ekranyKolejnosc = ['narzedzia', 'kalendarz', 'dziennik', 'notatki', 'ustawienia'];
 let aktualnyEkran = 'narzedzia';
 let wyszukiwarkaOtwarta = false;
 let syncthingDirHandle = null;
@@ -61,33 +61,33 @@ function pokazWidok(idWidoku) {
 
 function zmienZakladka(ekran) {
     aktualnyEkran = ekran;
-    document.getElementById('tab-narzedzia').classList.remove('active-tab');
-    document.getElementById('tab-kalendarz').classList.remove('active-tab');
-    document.getElementById('tab-dziennik').classList.remove('active-tab');
-    document.getElementById('tab-notatki').classList.remove('active-tab');
+    ekranyKolejnosc.forEach(nazwa => {
+        const btn = document.getElementById(`tab-${nazwa}`);
+        if (btn) btn.classList.remove('active-tab');
+    });
+
+    const aktywnyBtn = document.getElementById(`tab-${ekran}`);
+    if (aktywnyBtn) aktywnyBtn.classList.add('active-tab');
 
     if (ekran === 'narzedzia') {
-        document.getElementById('tab-narzedzia').classList.add('active-tab');
         pokazWidok('widok-narzedzia');
     } else if (ekran === 'kalendarz') {
-        document.getElementById('tab-kalendarz').classList.add('active-tab');
         pokazWidok('widok-kalendarza');
         generujKalendarz();
         renderujWizytyDnia({ przewinDoTeraz: true });
     } else if (ekran === 'dziennik') {
-        document.getElementById('tab-dziennik').classList.add('active-tab');
         pokazWidok('widok-dziennika');
     } else if (ekran === 'notatki') {
-        document.getElementById('tab-notatki').classList.add('active-tab');
         pokazWidok('widok-notatek');
+    } else if (ekran === 'ustawienia') {
+        synchronizujPolaKolorow(pobierzZapisaneKolory());
+        pokazWidok('widok-ustawien');
     }
 }
-
 function inicjalizujPrzytrzymanieZakladek() {
-    const ekrany = ['narzedzia', 'kalendarz', 'dziennik', 'notatki'];
     const czasPrzytrzymania = 600;
 
-    ekrany.forEach(ekran => {
+    ekranyKolejnosc.forEach(ekran => {
         const btn = document.getElementById(`tab-${ekran}`);
         if (!btn) return;
 
