@@ -67,7 +67,10 @@ function zmienZakladka(ekran) {
     });
 
     const aktywnyBtn = document.getElementById(`tab-${ekran}`);
-    if (aktywnyBtn) aktywnyBtn.classList.add('active-tab');
+    if (aktywnyBtn) {
+        aktywnyBtn.classList.add('active-tab');
+        aktywnyBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
 
     if (ekran === 'narzedzia') {
         pokazWidok('widok-narzedzia');
@@ -80,10 +83,13 @@ function zmienZakladka(ekran) {
     } else if (ekran === 'notatki') {
         pokazWidok('widok-notatek');
     } else if (ekran === 'ustawienia') {
-        synchronizujPolaKolorow(pobierzZapisaneKolory());
+        if (typeof synchronizujPolaKolorow === 'function' && typeof pobierzZapisaneKolory === 'function') {
+            synchronizujPolaKolorow(pobierzZapisaneKolory());
+        }
         pokazWidok('widok-ustawien');
     }
 }
+
 function inicjalizujPrzytrzymanieZakladek() {
     const czasPrzytrzymania = 600;
 
@@ -477,6 +483,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const versionEl = document.getElementById('app-version');
     if (versionEl) {
         versionEl.innerText = `v${APP_VERSION}`;
+    }
+    if (typeof inicjalizujUstawieniaKolorow === 'function') {
+        inicjalizujUstawieniaKolorow();
     }
 
     const dzisiajStr = pobierzDzisiejszaDateStr();
