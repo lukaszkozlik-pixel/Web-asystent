@@ -170,28 +170,52 @@ function sformatujKwote(value) {
 }
 
 function zapiszWpis() {
-    const editIndex = parseInt(document.getElementById('edit-index').value);
+    const editIndex = parseInt(document.getElementById('edit-index').value, 10);
     const wpis = {
         data: document.getElementById('data').value,
         adres: document.getElementById('adres').value,
         przychod: sformatujKwote(document.getElementById('przychod').value),
         koszt: sformatujKwote(document.getElementById('koszt').value),
+        // Celowo zapisujemy innerHTML, ponieważ formatowanie (pogrubienia, kolory typów)
+        // jest dalej wykorzystywane przez zewnętrzny program księgowy.
         opis: document.getElementById('opis').innerHTML
     };
 
-    if (!wpis.data) { alert("Podaj datę!"); return; }
+    if (!wpis.data) {
+        alert("Podaj datę!");
+        return;
+    }
 
-    if (editIndex === -1) { wpisy.push(wpis); }
-    else { wpisy[editIndex] = wpis; }
+    if (editIndex === -1) {
+        wpisy.push(wpis);
+    } else {
+        wpisy[editIndex] = wpis;
+    }
 
     localStorage.setItem('ksiegowosc_wpisy', JSON.stringify(wpisy));
     renderujListe();
     pokazWidok('widok-dziennika');
 }
 
+function zbudujDaneCSVWpisu(w) {
+    const naglowek = "Data;Adres;Przychod;Koszt;Opis\n";
+    // Celowo eksportujemy surowy HTML z pola opis (bez wycinania tagów) dla programu księgowego.
+    const opisCSV = String(w.opis || '').replace(/"/g, '""');
+    const wiersz = `"${w.data}";"${w.adres || ''}";"${w.przychod}";"${w.koszt}";"${opisCSV}"\n`;
+    const zawartosc = "\uFEFF" + naglowek + wiersz;
+
+    const bezpiecznyAdres = String(w.adres || 'brak_adresu')
+        .replace(/[\/\\?%*:|"<>]/g, '_')
+        .trim();
+    const nazwaPliku = `${w.data}_${bezpiecznyAdres}.csv`;
+
+    return { zawartosc, nazwaPliku };
+}
+
 async function eksportujWszystkieWpisyDoSyncthing() {
     if (!syncthingDirHandle) {
-        alert("⚠️ Najpierw połącz aplikację z folderem Syncthing!\nPrzejdź do zakładki Kalendarz ➡️ Kopia zapasowa ➡️ Połącz z folderem Syncthing.");
+        alert("⚠️ Najpierw połącz aplikację z folderem Syncthing!\nPrzejdę teraz do zakładki Ustawienia (Opcje) ➡️ Kopia zapasowa i Syncthing.");
+        zmienZakladka('ustawienia');
         return;
     }
 
@@ -214,22 +238,15 @@ async function eksportujWszystkieWpisyDoSyncthing() {
         }
 
         let licznik = 0;
-        let indeksyDoUsuniecia = [];
+        const indeksyDoUsuniecia = [];
 
         for (let i = 0; i < wpisy.length; i++) {
             const w = wpisy[i];
             try {
-                const naglowek = "Data;Adres;Przychod;Koszt;Opis\n";
-                const czystyOpis = (w.opis || '').replace(/"/g, '""');
-                const wiersz = `"${w.data}";"${w.adres || ''}";"${w.przychod}";"${w.koszt}";"${czystyOpis}"\n`;
-                const zawartoscPliku = "\uFEFF" + naglowek + wiersz;
-
-                const bezpiecznyAdres = (w.adres || 'brak_adresu').replace(/[\/\\?%*:|"<>]/g, '_').trim();
-                const nazwaPliku = `${w.data}_${bezpiecznyAdres}.csv`;
-
+                const { zawartosc, nazwaPliku } = zbudujDaneCSVWpisu(w);
                 const fileHandle = await syncthingDirHandle.getFileHandle(nazwaPliku, { create: true });
                 const writable = await fileHandle.createWritable();
-                await writable.write(zawartoscPliku);
+                await writable.write(zawartosc);
                 await writable.close();
 
                 licznik++;
@@ -249,7 +266,6 @@ async function eksportujWszystkieWpisyDoSyncthing() {
         setTimeout(() => {
             alert(`✅ Pomyślnie wyeksportowano ${licznik} plików do Syncthing i usunięto je z listy!`);
         }, 50);
-
     } catch (err) {
         console.error("Błąd podczas masowego eksportu:", err);
         setTimeout(() => {
@@ -261,18 +277,21 @@ async function eksportujWszystkieWpisyDoSyncthing() {
 function renderujListe() {
     const kontener = document.getElementById('lista-zdarzen');
     kontener.innerHTML = "";
-    if (wpisy.length === 0) { kontener.innerHTML = "<p style='text-align:center; color: #777;'>Brak zapisanych zdarzeń.</p>"; return; }
+    if (wpisy.length === 0) {
+        kontener.innerHTML = "<p style='text-align:center; color: #777;'>Brak zapisanych zdarzeń.</p>";
+        return;
+    }
 
     const pogrupowane = {};
     wpisy.forEach((w, index) => {
-        w.oryginalnyIndex = index;
         if (!pogrupowane[w.data]) pogrupowane[w.data] = [];
-        pogrupowane[w.data].push(w);
+        pogrupowane[w.data].push({ wpis: w, index });
     });
 
     Object.keys(pogrupowane).sort().reverse().forEach(data => {
         let htmlGrupy = `<div class="day-group"><div class="day-title">📅 ${data}</div>`;
-        pogrupowane[data].forEach(w => {
+        pogrupowane[data].forEach(({ wpis: w, index }) => {
+            // Celowo renderujemy w.opis jako HTML, aby zachować formatowanie z edytora.
             htmlGrupy += `
                 <div class="event-item">
                     <div class="event-info">
@@ -281,9 +300,9 @@ function renderujListe() {
                         <small style="font-size: 0.9rem;">Opis: ${w.opis}</small>
                     </div>
                     <div class="event-actions" style="margin-top: 8px;">
-                        <button class="btn-export" onclick="eksportujIUsun(${w.oryginalnyIndex})">Eksport CSV</button>
-                        <button class="btn-edit" onclick="edytujWpis(${w.oryginalnyIndex})">Edytuj</button>
-                        <button class="btn-delete" onclick="usunWpis(${w.oryginalnyIndex})">Usuń</button>
+                        <button class="btn-export" onclick="eksportujIUsun(${index})">Eksport CSV</button>
+                        <button class="btn-edit" onclick="edytujWpis(${index})">Edytuj</button>
+                        <button class="btn-delete" onclick="usunWpis(${index})">Usuń</button>
                     </div>
                 </div>
             `;
@@ -295,19 +314,18 @@ function renderujListe() {
 
 function eksportujIUsun(index) {
     const w = wpisy[index];
-    const naglowek = "Data;Adres;Przychod;Koszt;Opis\n";
-    const wiersz = `"${w.data}";"${w.adres}";"${w.przychod}";"${w.koszt}";"${w.opis.replace(/"/g, '""')}"\n`;
-    const zawartoscPliku = "\uFEFF" + naglowek + wiersz;
-    const blob = new Blob([zawartoscPliku], { type: 'text/csv;charset=utf-8;' });
+    if (!w) return;
+
+    const { zawartosc, nazwaPliku } = zbudujDaneCSVWpisu(w);
+    const blob = new Blob([zawartosc], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    const bezpiecznyAdres = (w.adres || 'brak_adresu').replace(/[\/\\?%*:|"<>]/g, '_');
-    link.download = `${w.data}_${bezpiecznyAdres}.csv`;
+    link.download = nazwaPliku;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
 
     wpisy.splice(index, 1);
     localStorage.setItem('ksiegowosc_wpisy', JSON.stringify(wpisy));
@@ -316,10 +334,13 @@ function eksportujIUsun(index) {
 
 function edytujWpis(index) {
     const w = wpisy[index];
+    if (!w) return;
+
     document.getElementById('data').value = w.data;
     document.getElementById('adres').value = w.adres;
     document.getElementById('przychod').value = w.przychod;
     document.getElementById('koszt').value = w.koszt;
+    // Celowo odtwarzamy innerHTML dla zachowania sformatowanego tekstu w edytorze.
     document.getElementById('opis').innerHTML = w.opis;
     document.getElementById('edit-index').value = index;
     document.getElementById('form-title').innerText = "Edycja wpisu";

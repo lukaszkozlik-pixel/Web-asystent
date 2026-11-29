@@ -29,7 +29,10 @@ function blobNaBase64(blob) {
 }
 
 function base64NaBlob(base64, mimeType) {
-    const znakowo = atob(base64);
+    const raw = String(base64 || '');
+    const commaIdx = raw.indexOf(',');
+    const czystyBase64 = (commaIdx >= 0 ? raw.slice(commaIdx + 1) : raw).replace(/\s+/g, '');
+    const znakowo = atob(czystyBase64);
     const bajty = new Uint8Array(znakowo.length);
     for (let i = 0; i < znakowo.length; i++) {
         bajty[i] = znakowo.charCodeAt(i);
@@ -45,16 +48,17 @@ function escapeNoteHTML(str) {
 
 // --- NAWIGACJA, GESTY I DOMYŚLNY MODUŁ ---
 function pokazWidok(idWidoku) {
+    const docelowy = document.getElementById(idWidoku);
+    if (!docelowy) return;
+
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    document.getElementById(idWidoku).classList.add('active');
+    docelowy.classList.add('active');
 
     const menu = document.getElementById('glowne-menu-zakladek');
     const formularze = ['widok-formularza-wizyty', 'widok-formularza', 'widok-formularza-notatki'];
 
-    if (formularze.includes(idWidoku)) {
-        menu.style.display = 'none';
-    } else {
-        menu.style.display = 'flex';
+    if (menu) {
+        menu.style.display = formularze.includes(idWidoku) ? 'none' : 'flex';
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -320,7 +324,9 @@ function przejdzDoWynikuNotatki(noteId) {
 // --- KOPIA ZAPASOWA (JSON) I SYNCTHING ---
 function toggleBackupMenu() {
     const panel = document.getElementById('backup-actions-container');
-    panel.classList.toggle('open');
+    if (panel) {
+        panel.classList.toggle('open');
+    }
 }
 
 async function zbudujPelnaBazeDoKopi() {
@@ -380,11 +386,12 @@ async function zapiszKopieBazy() {
 }
 
 function triggerRestore() {
-    document.getElementById('restore-file-input').click();
+    const input = document.getElementById('restore-file-input');
+    if (input) input.click();
 }
 
 async function przywracajBaze(event) {
-    const file = event.target.files[0];
+    const file = event.target.files && event.target.files[0];
     if (!file) return;
 
     try {
@@ -406,18 +413,32 @@ async function przywracajBaze(event) {
             localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
             localStorage.setItem('ksiegowosc_wpisy', JSON.stringify(wpisy));
 
-            if (zawartosc.wlasneAccSat) {
-                localStorage.setItem('wlasne_acc_sat', JSON.stringify(zawartosc.wlasneAccSat));
-            }
-            if (zawartosc.wlasneAccDvbt) {
-                localStorage.setItem('wlasne_acc_dvbt', JSON.stringify(zawartosc.wlasneAccDvbt));
-            }
-            if (zawartosc.wlasneAccInternet) {
-                localStorage.setItem('wlasne_acc_internet', JSON.stringify(zawartosc.wlasneAccInternet));
-            }
-            if (zawartosc.wlasneAccMonitoring) {
-                localStorage.setItem('wlasne_acc_monitoring', JSON.stringify(zawartosc.wlasneAccMonitoring));
-            }
+            const kluczeNarzedzi = [
+                'wlasneAccSat',
+                'wlasneAccDvbt',
+                'wlasneAccInternet',
+                'wlasneAccMonitoring',
+                'dvbtUlubioneTx',
+                'dvbtWlasneTx',
+                'satUlubione',
+                'satWlasne'
+            ];
+            const mapowanieKluczy = {
+                wlasneAccSat: 'wlasne_acc_sat',
+                wlasneAccDvbt: 'wlasne_acc_dvbt',
+                wlasneAccInternet: 'wlasne_acc_internet',
+                wlasneAccMonitoring: 'wlasne_acc_monitoring',
+                dvbtUlubioneTx: 'dvbt_ulubione_tx',
+                dvbtWlasneTx: 'dvbt_wlasne_tx',
+                satUlubione: 'sat_ulubione',
+                satWlasne: 'sat_wlasne'
+            };
+
+            kluczeNarzedzi.forEach(prop => {
+                if (Array.isArray(zawartosc[prop])) {
+                    localStorage.setItem(mapowanieKluczy[prop], JSON.stringify(zawartosc[prop]));
+                }
+            });
 
             await przywrocNotatkiIZdjeciaDoDB(zawartosc.notatki, zawartosc.notatkiZdjecia || []);
             await zaladujNotatkiZIndexedDB();

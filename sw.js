@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Web-aystent-v3.4.3-1';
+const CACHE_NAME = 'Web-asystent-v3.4.3-2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -15,15 +15,14 @@ const ASSETS_TO_CACHE = [
   './tools-src/sat.html',
   './tools-src/sat.js',
   './tools-src/sat.css',
-  './tools-src/Jednostki.html',
+  './tools-src/jednostki.html',
   './tools-src/jednostki.js',
   './tools-src/internet.html',
   './tools-src/internet.js',
   './tools-src/monitoring.html',
-  './tools-src/monitoring.js'
-
-  
-
+  './tools-src/monitoring.js',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -49,19 +48,31 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') {
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) return cachedResponse;
-      return fetch(event.request).then((networkResponse) => {
-        return caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, networkResponse.clone());
+      if (cachedResponse) {
+        return cachedResponse;
+      }
+
+      return fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache).catch(() => {});
+            }).catch(() => {});
+          }
           return networkResponse;
+        })
+        .catch(() => {
+          if (event.request.headers.get('accept')?.includes('text/html')) {
+            return caches.match('./index.html');
+          }
         });
-      }).catch(() => {
-        if (event.request.headers.get('accept')?.includes('text/html')) {
-          return caches.match('./index.html');
-        }
-      });
     })
   );
 });

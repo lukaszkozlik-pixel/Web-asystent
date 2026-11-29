@@ -12,6 +12,24 @@ const nazwyMiesiecy = [
     "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"
 ];
 
+function bezpiecznyTekstKalendarza(str) {
+    if (typeof escapeNoteHTML === 'function') {
+        return escapeNoteHTML(str);
+    }
+    return String(str ?? '').replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+    }[tag]));
+}
+
+async function bezpiecznyZapisKalendarzaSyncthing() {
+    if (typeof zapiszDoSyncthing !== 'function') return;
+    try {
+        await zapiszDoSyncthing();
+    } catch (err) {
+        console.error("Błąd synchronizacji wizyt z Syncthing:", err);
+    }
+}
+
 // --- IMPORT PLIKÓW ICS ---
 function triggerICSImport() {
     const input = document.getElementById('ics-file-input');
@@ -245,7 +263,7 @@ async function importujZPlikuICS(event) {
             podswietlonyWizytaIndex = null;
             generujKalendarz();
             renderujWizytyDnia({ przewinDoTeraz: true });
-            await zapiszDoSyncthing();
+            await bezpiecznyZapisKalendarzaSyncthing();
         }
 
         const infoDuplikaty = pominietoDuplikaty > 0 ? `\nPominięto duplikatów: ${pominietoDuplikaty}` : "";
@@ -414,8 +432,8 @@ function zbudujKafelekWizyty(w, globalIndex, pokazGodzine = true) {
     const isPriv = w.typ === 'prywatny';
     const isOpen = rozwinietyWizytaIndex === globalIndex;
     const isHighlighted = podswietlonyWizytaIndex === globalIndex;
-    const adresTekst = w.adres ? escapeNoteHTML(w.adres) : 'Brak adresu';
-    const godzTekst = w.calyDzien ? 'Cały dzień' : escapeNoteHTML(w.godzina || '');
+    const adresTekst = w.adres ? bezpiecznyTekstKalendarza(w.adres) : 'Brak adresu';
+    const godzTekst = w.calyDzien ? 'Cały dzień' : bezpiecznyTekstKalendarza(w.godzina || '');
 
     return `
         <div id="wizyta-kafelek-${globalIndex}"
@@ -429,16 +447,16 @@ function zbudujKafelekWizyty(w, globalIndex, pokazGodzine = true) {
 
 function zbudujDymekSzczegolow(w, globalIndex) {
     const isPriv = w.typ === 'prywatny';
-    const czasInfo = w.calyDzien ? '📅 Cały dzień' : `🕒 ${escapeNoteHTML(w.godzina || '')}`;
-    const klientSafe = escapeNoteHTML(w.klient || 'Brak numeru');
+    const czasInfo = w.calyDzien ? '📅 Cały dzień' : `🕒 ${bezpiecznyTekstKalendarza(w.godzina || '')}`;
+    const klientSafe = bezpiecznyTekstKalendarza(w.klient || 'Brak numeru');
     const telHref = encodeURIComponent((w.klient || '').trim());
 
     const adresHTML = w.adres
-        ? `<div class="visit-address-row">📍 <a href="geo:0,0?q=${encodeURIComponent(w.adres)}" style="color: #2980b9; text-decoration: underline; font-weight: 500;" onclick="event.stopPropagation()">${escapeNoteHTML(w.adres)}</a></div>`
+        ? `<div class="visit-address-row">📍 <a href="geo:0,0?q=${encodeURIComponent(w.adres)}" style="color: #2980b9; text-decoration: underline; font-weight: 500;" onclick="event.stopPropagation()">${bezpiecznyTekstKalendarza(w.adres)}</a></div>`
         : '';
 
     const opisHTML = w.opis
-        ? `<div class="visit-desc-row">${escapeNoteHTML(w.opis)}</div>`
+        ? `<div class="visit-desc-row">${bezpiecznyTekstKalendarza(w.opis)}</div>`
         : '';
 
     return `
@@ -475,7 +493,7 @@ function renderujWizytyDnia(opcje = {}) {
     stickyCalodniowe.innerHTML = "";
     kontener.innerHTML = "";
 
-    tytulDnia.innerHTML = `Wizyty w dniu: <span style="font-size: 1.15rem; color: #e67e22;">${wybranaData}</span>`;
+    tytulDnia.innerHTML = `Wizyty w dniu: <span style="font-size: 1.15rem; color: #e67e22;">${bezpiecznyTekstKalendarza(wybranaData)}</span>`;
 
     const wizytyDnia = wizyty.filter(w => w.data === wybranaData);
     wizytyDnia.sort((a, b) => (a.godzina || "").localeCompare(b.godzina || ""));
@@ -697,8 +715,8 @@ function zamknijFormularzWizyty() {
     pokazWidok('widok-kalendarza');
 }
 
-function zapiszWizyte() {
-    const editIndex = parseInt(document.getElementById('edit-visit-index').value);
+async function zapiszWizyte() {
+    const editIndex = parseInt(document.getElementById('edit-visit-index').value, 10);
     const calyDzien = document.getElementById('visit-all-day').checked;
 
     const wizyta = {
@@ -726,19 +744,24 @@ function zapiszWizyte() {
     localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
 
     wybranaData = wizyta.data;
-    aktRok = parseInt(wybranaData.split('-')[0]);
-    aktMiesiac = parseInt(wybranaData.split('-')[1]) - 1;
+    const czesciDaty = wybranaData.split('-');
+    if (czesciDaty.length === 3) {
+        aktRok = parseInt(czesciDaty[0], 10);
+        aktMiesiac = parseInt(czesciDaty[1], 10) - 1;
+    }
     rozwinietyWizytaIndex = null;
     podswietlonyWizytaIndex = null;
 
     generujKalendarz();
     renderujWizytyDnia({ przewinDoTeraz: true });
     pokazWidok('widok-kalendarza');
-    zapiszDoSyncthing();
+    await bezpiecznyZapisKalendarzaSyncthing();
 }
 
 function edytujWizyte(index) {
     const w = wizyty[index];
+    if (!w) return;
+
     document.getElementById('visit-type').value = w.typ || 'sluzbowy';
     document.getElementById('visit-date').value = w.data;
     document.getElementById('visit-all-day').checked = w.calyDzien || false;
@@ -753,13 +776,14 @@ function edytujWizyte(index) {
     pokazWidok('widok-formularza-wizyty');
 }
 
-function usunWizyte(index) {
-    if (confirm("Czy na pewno chcesz usunąć tę wizytę?")) {
-        wizyty.splice(index, 1);
-        rozwinietyWizytaIndex = null;
-        podswietlonyWizytaIndex = null;
-        localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
-        generujKalendarz();
-        renderujWizytyDnia({ przewinDoTeraz: false });
-    }
+async function usunWizyte(index) {
+    if (!confirm("Czy na pewno chcesz usunąć tę wizytę?")) return;
+
+    wizyty.splice(index, 1);
+    rozwinietyWizytaIndex = null;
+    podswietlonyWizytaIndex = null;
+    localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
+    generujKalendarz();
+    renderujWizytyDnia({ przewinDoTeraz: false });
+    await bezpiecznyZapisKalendarzaSyncthing();
 }

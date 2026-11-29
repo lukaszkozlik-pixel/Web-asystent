@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <title>Web-Asystent</title>
-    <meta name="version" content="3.4.3-1">
+    <title>Web-asystent</title>
+    <meta name="version" content="3.4.3-2">
     <meta name="build-date" content="2026-11-29">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -63,7 +63,7 @@
                 <h3 id="selected-day-title" style="margin: 0; font-size: 1rem; font-weight: bold;">Wizyty w dniu</h3>
                 <div class="day-top-actions">
                     <button type="button" id="btn-toggle-search" class="btn-search-toggle" onclick="przelaczWyszukiwarke()" title="Szukaj w wizytach i notatkach">🔍</button>
-                    <button type="button" onclick="otworzFormularzWizytyDlaWybranegoDnia()" style="background: #e67e22; color: white; border: none; padding: 8px 12px; border-radius: 4px; font-weight: bold; cursor: pointer;">＋ Dodaj</button>
+                    <button type="button" class="btn-visit-accent" style="padding: 8px 12px;" onclick="otworzFormularzWizytyDlaWybranegoDnia()">＋ Dodaj</button>
                 </div>
             </div>
 
@@ -90,8 +90,9 @@
 
     <!-- WIDOK 2: DZIENNIK PRAC -->
     <div id="widok-dziennika" class="view">
-        <button class="btn-add-main" style="background-color: #2ecc71;" onclick="otworzFormularzWpisu()">＋ Dodaj nowy wpis</button>
-        <button class="btn-secondary" style="background-color: #2980b9; margin-bottom: 15px;" onclick="eksportujWszystkieWpisyDoSyncthing()">📂 Eksportuj wszystkie</button>
+        <button class="btn-add-main btn-journal-add" onclick="otworzFormularzWpisu()">＋ Dodaj nowy wpis</button>
+        <button class="btn-secondary btn-journal-export" onclick="eksportujWszystkieWpisyDoSyncthing()">📂 Eksportuj wszystkie</button>
+
         <div class="card">
             <h3>Lista zdarzeń</h3>
             <div id="lista-zdarzen"></div>
@@ -100,7 +101,7 @@
 
     <!-- WIDOK 3: NOTATKI -->
     <div id="widok-notatek" class="view">
-        <button class="btn-add-main" style="background-color: #3498db;" onclick="otworzFormularzNotatki()">＋ Dodaj nową notatkę</button>
+        <button class="btn-add-main btn-note-accent" onclick="otworzFormularzNotatki()">＋ Dodaj nową notatkę</button>
         <div class="card">
             <h3>Twoje notatki</h3>
             <div id="lista-notatek"></div>
@@ -192,7 +193,7 @@
         <label>Opis / Zakres prac:</label>
         <textarea id="visit-desc" rows="4" placeholder="Szczegóły wizyty..."></textarea>
 
-        <button class="btn-primary" style="background-color: #e67e22;" onclick="zapiszWizyte()">Zapisz wizytę</button>
+        <button class="btn-primary btn-visit-accent" onclick="zapiszWizyte()">Zapisz wizytę</button>
         <button class="btn-secondary" onclick="zamknijFormularzWizyty()">Anuluj</button>
     </div>
 
@@ -255,7 +256,7 @@
             <div id="note-pending-photos" class="note-pending-list"></div>
         </div>
 
-        <button class="btn-primary" style="background-color: #3498db;" onclick="zapiszNotatke()">Zapisz notatkę</button>
+        <button class="btn-primary btn-note-accent" onclick="zapiszNotatke()">Zapisz notatkę</button>
         <button class="btn-secondary" onclick="zamknijFormularzNotatki()">Anuluj</button>
     </div>
 

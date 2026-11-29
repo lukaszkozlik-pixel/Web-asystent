@@ -11,6 +11,24 @@ let roboczeZdjeciaFormularza = [];
 let aktywneZdjeciaLightbox = [];
 let indeksZdjeciaLightbox = 0;
 
+function bezpiecznyTekstNotatki(str) {
+    if (typeof escapeNoteHTML === 'function') {
+        return escapeNoteHTML(str);
+    }
+    return String(str ?? '').replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+    }[tag]));
+}
+
+async function bezpiecznyZapisSyncthing() {
+    if (typeof zapiszDoSyncthing !== 'function') return;
+    try {
+        await zapiszDoSyncthing();
+    } catch (err) {
+        console.error("Błąd synchronizacji notatek z Syncthing:", err);
+    }
+}
+
 // --- INDEXEDDB ---
 function initNotatkiDB() {
     return new Promise((resolve, reject) => {
@@ -46,6 +64,28 @@ function dbOperacja(storeName, mode, fn) {
     });
 }
 
+function zapiszKolejnoscNotatekWJednejTransakcji(lista) {
+    return new Promise((resolve, reject) => {
+        const tx = notatkiDB.transaction(STORE_NOTATKI, 'readwrite');
+        const store = tx.objectStore(STORE_NOTATKI);
+
+        lista.forEach((n, i) => {
+            n.kolejnosc = i;
+            store.put({
+                id: n.id,
+                kolejnosc: i,
+                data: n.data,
+                tytul: n.tytul,
+                tresc: n.tresc
+            });
+        });
+
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+
 async function pobierzWszystkieZdjeciaZDB() {
     if (!notatkiDB) return [];
     return dbOperacja(STORE_NOTATKI_ZDJECIA, 'readonly', store => store.getAll());
@@ -68,17 +108,14 @@ async function zaladujNotatkiZIndexedDB() {
         const stareNotatki = JSON.parse(localStorage.getItem('ksiegowosc_notatki')) || [];
         if (stareNotatki.length > 0) {
             const bazaCzasu = Date.now();
-            for (let i = 0; i < stareNotatki.length; i++) {
-                const sn = stareNotatki[i];
-                const rekord = {
-                    id: sn.id || (bazaCzasu + i),
-                    kolejnosc: i,
-                    data: sn.data || pobierzDzisiejszaDateStr(),
-                    tytul: sn.tytul || 'Bez tytułu',
-                    tresc: sn.tresc || ''
-                };
-                await dbOperacja(STORE_NOTATKI, 'readwrite', store => store.put(rekord));
-            }
+            const doZapisu = stareNotatki.map((sn, i) => ({
+                id: sn.id || (bazaCzasu + i),
+                kolejnosc: i,
+                data: sn.data || pobierzDzisiejszaDateStr(),
+                tytul: sn.tytul || 'Bez tytułu',
+                tresc: sn.tresc || ''
+            }));
+            await zapiszKolejnoscNotatekWJednejTransakcji(doZapisu);
             zBazy = await dbOperacja(STORE_NOTATKI, 'readonly', store => store.getAll());
         }
     }
@@ -102,6 +139,7 @@ async function przywrocNotatkiIZdjeciaDoDB(listaNotatek, listaZdjec) {
 
     const mapaId = new Map();
     const bazaCzasu = Date.now();
+    const przygotowaneNotatki = [];
 
     for (let i = 0; i < listaNotatek.length; i++) {
         const n = listaNotatek[i];
@@ -109,14 +147,16 @@ async function przywrocNotatkiIZdjeciaDoDB(listaNotatek, listaZdjec) {
         const noweId = stareId != null ? stareId : (bazaCzasu + i);
         if (stareId != null) mapaId.set(stareId, noweId);
 
-        await dbOperacja(STORE_NOTATKI, 'readwrite', store => store.put({
+        przygotowaneNotatki.push({
             id: noweId,
             kolejnosc: i,
             data: n.data || pobierzDzisiejszaDateStr(),
             tytul: n.tytul || 'Bez tytułu',
             tresc: n.tresc || ''
-        }));
+        });
     }
+
+    await zapiszKolejnoscNotatekWJednejTransakcji(przygotowaneNotatki);
 
     for (const z of listaZdjec) {
         const doceloweNoteId = mapaId.has(z.noteId) ? mapaId.get(z.noteId) : z.noteId;
@@ -132,7 +172,7 @@ async function przywrocNotatkiIZdjeciaDoDB(listaNotatek, listaZdjec) {
         }));
     }
 
-    localStorage.setItem('ksiegowosc_notatki', JSON.stringify(listaNotatek.map(n => ({
+    localStorage.setItem('ksiegowosc_notatki', JSON.stringify(przygotowaneNotatki.map(n => ({
         id: n.id,
         data: n.data,
         tytul: n.tytul,
@@ -188,7 +228,7 @@ function renderujRoboczeZdjeciaFormularza() {
         return `
             <div class="note-pending-item">
                 <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                    🖼️ ${escapeNoteHTML(z.name)} <small style="color:#64748b;">(${rozmiarMB} MB)</small>
+                    🖼️ ${bezpiecznyTekstNotatki(z.name)} <small style="color:#64748b;">(${rozmiarMB} MB)</small>
                 </span>
                 <button type="button" class="note-pending-remove" onclick="usunRoboczeZdjecie(${idx})">✕</button>
             </div>
@@ -234,16 +274,7 @@ async function zapiszNotatke() {
         };
     }
 
-    for (let i = 0; i < notatki.length; i++) {
-        notatki[i].kolejnosc = i;
-        await dbOperacja(STORE_NOTATKI, 'readwrite', store => store.put({
-            id: notatki[i].id,
-            kolejnosc: i,
-            data: notatki[i].data,
-            tytul: notatki[i].tytul,
-            tresc: notatki[i].tresc
-        }));
-    }
+    await zapiszKolejnoscNotatekWJednejTransakcji(notatki);
 
     const obecneWDB = await pobierzZdjeciaNotatkiZDB(noteId);
     const zachowaneId = new Set(
@@ -279,7 +310,7 @@ async function zapiszNotatke() {
     roboczeZdjeciaFormularza = [];
     renderujNotatki();
     pokazWidok('widok-notatek');
-    await zapiszDoSyncthing();
+    await bezpiecznyZapisSyncthing();
 }
 
 function renderujNotatki() {
@@ -300,10 +331,10 @@ function renderujNotatki() {
             <div id="notatka-karta-${n.id}" class="note-item ${isHighlighted ? 'is-highlighted' : ''}">
                 <div class="note-info">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <strong style="font-size: 1.05rem; color: #2c3e50;">${escapeNoteHTML(n.tytul)}</strong>
-                        <small style="color: #888;">${escapeNoteHTML(n.data)}</small>
+                        <strong style="font-size: 1.05rem; color: #2c3e50;">${bezpiecznyTekstNotatki(n.tytul)}</strong>
+                        <small style="color: #888;">${bezpiecznyTekstNotatki(n.data)}</small>
                     </div>
-                    <p style="margin: 4px 0 8px 0; white-space: pre-wrap; font-size: 0.95rem;">${escapeNoteHTML(n.tresc)}</p>
+                    <p style="margin: 4px 0 8px 0; white-space: pre-wrap; font-size: 0.95rem;">${bezpiecznyTekstNotatki(n.tresc)}</p>
                 </div>
                 <div class="event-actions" style="margin-top: 8px;">
                     ${przyciskZdjec}
@@ -358,7 +389,7 @@ async function usunNotatke(index) {
     }))));
 
     renderujNotatki();
-    await zapiszDoSyncthing();
+    await bezpiecznyZapisSyncthing();
 }
 
 // --- LIGHTBOX ZDJĘĆ ---
