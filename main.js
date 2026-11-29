@@ -1,0 +1,524 @@
+const metaVersionTag = document.querySelector('meta[name="version"]');
+const APP_VERSION = metaVersionTag ? metaVersionTag.getAttribute('content') : "3.4.1";
+
+const ekranyKolejnosc = ['narzedzia', 'kalendarz', 'dziennik', 'notatki'];
+let aktualnyEkran = 'narzedzia';
+let wyszukiwarkaOtwarta = false;
+let syncthingDirHandle = null;
+
+// --- WSPÓLNE NARZĘDZIA POMOCNICZE ---
+function pobierzDzisiejszaDateStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function blobNaBase64(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const wynik = String(reader.result || '');
+            const idx = wynik.indexOf(',');
+            resolve(idx >= 0 ? wynik.slice(idx + 1) : wynik);
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+}
+
+function base64NaBlob(base64, mimeType) {
+    const znakowo = atob(base64);
+    const bajty = new Uint8Array(znakowo.length);
+    for (let i = 0; i < znakowo.length; i++) {
+        bajty[i] = znakowo.charCodeAt(i);
+    }
+    return new Blob([bajty], { type: mimeType });
+}
+
+function escapeNoteHTML(str) {
+    return String(str ?? '').replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+    }[tag]));
+}
+
+// --- NAWIGACJA, GESTY I DOMYŚLNY MODUŁ ---
+function pokazWidok(idWidoku) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(idWidoku).classList.add('active');
+
+    const menu = document.getElementById('glowne-menu-zakladek');
+    const formularze = ['widok-formularza-wizyty', 'widok-formularza', 'widok-formularza-notatki'];
+
+    if (formularze.includes(idWidoku)) {
+        menu.style.display = 'none';
+    } else {
+        menu.style.display = 'flex';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function zmienZakladka(ekran) {
+    aktualnyEkran = ekran;
+    document.getElementById('tab-narzedzia').classList.remove('active-tab');
+    document.getElementById('tab-kalendarz').classList.remove('active-tab');
+    document.getElementById('tab-dziennik').classList.remove('active-tab');
+    document.getElementById('tab-notatki').classList.remove('active-tab');
+
+    if (ekran === 'narzedzia') {
+        document.getElementById('tab-narzedzia').classList.add('active-tab');
+        pokazWidok('widok-narzedzia');
+    } else if (ekran === 'kalendarz') {
+        document.getElementById('tab-kalendarz').classList.add('active-tab');
+        pokazWidok('widok-kalendarza');
+        generujKalendarz();
+        renderujWizytyDnia({ przewinDoTeraz: true });
+    } else if (ekran === 'dziennik') {
+        document.getElementById('tab-dziennik').classList.add('active-tab');
+        pokazWidok('widok-dziennika');
+    } else if (ekran === 'notatki') {
+        document.getElementById('tab-notatki').classList.add('active-tab');
+        pokazWidok('widok-notatek');
+    }
+}
+
+function inicjalizujPrzytrzymanieZakladek() {
+    const ekrany = ['narzedzia', 'kalendarz', 'dziennik', 'notatki'];
+    const czasPrzytrzymania = 600;
+
+    ekrany.forEach(ekran => {
+        const btn = document.getElementById(`tab-${ekran}`);
+        if (!btn) return;
+
+        let timer = null;
+
+        const startPress = () => {
+            timer = setTimeout(() => {
+                localStorage.setItem('web_asystent_domyslny_modul', ekran);
+                if (navigator.vibrate) navigator.vibrate(70);
+                const nazwaModulu = btn.innerText.replace(/[\u{1F000}-\u{1F6FF}]/gu, '').trim();
+                alert(`⭐ Ustawiono domyślny moduł startowy:\n„${nazwaModulu}”`);
+            }, czasPrzytrzymania);
+        };
+
+        const cancelPress = () => {
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        };
+
+        btn.addEventListener('touchstart', startPress, { passive: true });
+        btn.addEventListener('touchend', cancelPress);
+        btn.addEventListener('touchmove', cancelPress);
+        btn.addEventListener('mousedown', startPress);
+        btn.addEventListener('mouseup', cancelPress);
+        btn.addEventListener('mouseleave', cancelPress);
+    });
+}
+
+let touchstartX = 0;
+let touchendX = 0;
+
+function inicjalizujGesty() {
+    document.addEventListener('touchstart', e => {
+        touchstartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    document.addEventListener('touchend', e => {
+        touchendX = e.changedTouches[0].screenX;
+        przetworzGest();
+    }, { passive: true });
+}
+
+function przetworzGest() {
+    const lightbox = document.getElementById('note-photo-lightbox');
+    if (lightbox && lightbox.classList.contains('active')) return;
+
+    const wForm = document.querySelectorAll('.view.card');
+    for (let f of wForm) {
+        if (f.classList.contains('active') && f.id.includes('formularza')) return;
+    }
+
+    const roznica = touchendX - touchstartX;
+    const progPrzesuniecia = 70;
+    const currentIndex = ekranyKolejnosc.indexOf(aktualnyEkran);
+
+    if (roznica < -progPrzesuniecia && currentIndex < ekranyKolejnosc.length - 1) {
+        zmienZakladka(ekranyKolejnosc[currentIndex + 1]);
+    } else if (roznica > progPrzesuniecia && currentIndex > 0) {
+        zmienZakladka(ekranyKolejnosc[currentIndex - 1]);
+    }
+}
+
+// --- WYSZUKIWARKA WIZYT I NOTATEK ---
+function przelaczWyszukiwarke() {
+    wyszukiwarkaOtwarta = !wyszukiwarkaOtwarta;
+    const drawer = document.getElementById('day-search-drawer');
+    const btn = document.getElementById('btn-toggle-search');
+    const input = document.getElementById('global-search-input');
+
+    if (drawer) drawer.style.display = wyszukiwarkaOtwarta ? 'block' : 'none';
+    if (btn) btn.classList.toggle('active', wyszukiwarkaOtwarta);
+
+    if (wyszukiwarkaOtwarta && input) {
+        setTimeout(() => input.focus(), 30);
+    } else if (!wyszukiwarkaOtwarta) {
+        wyczyscWyszukiwanie();
+    }
+}
+
+function wyczyscIZamknijWyszukiwarke() {
+    wyszukiwarkaOtwarta = false;
+    const drawer = document.getElementById('day-search-drawer');
+    const btn = document.getElementById('btn-toggle-search');
+    if (drawer) drawer.style.display = 'none';
+    if (btn) btn.classList.remove('active');
+    wyczyscWyszukiwanie();
+}
+
+function normalizujTekstSzukania(str) {
+    return String(str ?? '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+}
+
+function wykonajWyszukiwanie(frazaRaw) {
+    const panel = document.getElementById('global-search-results');
+    if (!panel) return;
+
+    const fraza = normalizujTekstSzukania(frazaRaw);
+
+    if (!fraza) {
+        panel.style.display = 'none';
+        panel.innerHTML = "";
+        return;
+    }
+
+    const cyfryFraza = fraza.replace(/\D+/g, '');
+
+    const dopasowaneWizyty = wizyty
+        .map((w, index) => ({ w, index }))
+        .filter(({ w }) => {
+            const polaczony = normalizujTekstSzukania(
+                `${w.data || ''} ${w.godzina || ''} ${w.klient || ''} ${w.adres || ''} ${w.opis || ''} ${w.calyDzien ? 'caly dzien' : ''}`
+            );
+            const telCyfry = String(w.klient || '').replace(/\D+/g, '');
+            const trafienieTekstu = polaczony.includes(fraza);
+            const trafienieTel = cyfryFraza.length >= 3 && telCyfry.includes(cyfryFraza);
+            return trafienieTekstu || trafienieTel;
+        })
+        .slice(0, 8);
+
+    const dopasowaneNotatki = notatki
+        .map((n, index) => ({ n, index }))
+        .filter(({ n }) => {
+            const polaczony = normalizujTekstSzukania(
+                `${n.data || ''} ${n.tytul || ''} ${n.tresc || ''}`
+            );
+            return polaczony.includes(fraza);
+        })
+        .slice(0, 8);
+
+    panel.style.display = 'flex';
+
+    if (dopasowaneWizyty.length === 0 && dopasowaneNotatki.length === 0) {
+        panel.innerHTML = `<div class="search-empty">Brak wyników w wizytach i notatkach.</div>`;
+        return;
+    }
+
+    let html = "";
+
+    if (dopasowaneWizyty.length > 0) {
+        html += `<div class="search-section-label">📅 Wizyty (${dopasowaneWizyty.length})</div>`;
+        dopasowaneWizyty.forEach(({ w, index }) => {
+            const czas = w.calyDzien ? 'Cały dzień' : (w.godzina || '--:--');
+            const naglowek = `${escapeNoteHTML(w.data || '')} · ${escapeNoteHTML(czas)} · ${escapeNoteHTML(w.adres || 'Brak adresu')}`;
+            const podtytul = [w.klient, w.opis].filter(Boolean).join(' · ');
+
+            html += `
+                <button type="button" class="search-result-item" onclick="przejdzDoWynikuWizyty(${index})">
+                    <div class="search-result-title">${naglowek}</div>
+                    ${podtytul ? `<div class="search-result-snippet">${escapeNoteHTML(podtytul)}</div>` : ''}
+                </button>
+            `;
+        });
+    }
+
+    if (dopasowaneNotatki.length > 0) {
+        html += `<div class="search-section-label">📝 Notatki (${dopasowaneNotatki.length})</div>`;
+        dopasowaneNotatki.forEach(({ n }) => {
+            const fotoBadge = n.liczbaZdjec > 0 ? ` · 📷 ${n.liczbaZdjec}` : '';
+            html += `
+                <button type="button" class="search-result-item note-hit" onclick="przejdzDoWynikuNotatki(${n.id})">
+                    <div class="search-result-title">${escapeNoteHTML(n.tytul || 'Bez tytułu')}</div>
+                    <div class="search-result-meta">${escapeNoteHTML(n.data || '')}${fotoBadge}</div>
+                    ${n.tresc ? `<div class="search-result-snippet">${escapeNoteHTML(n.tresc)}</div>` : ''}
+                </button>
+            `;
+        });
+    }
+
+    panel.innerHTML = html;
+}
+
+function wyczyscWyszukiwanie() {
+    const input = document.getElementById('global-search-input');
+    const panel = document.getElementById('global-search-results');
+    if (input) input.value = "";
+    if (panel) {
+        panel.style.display = 'none';
+        panel.innerHTML = "";
+    }
+    podswietlonyWizytaIndex = null;
+    podswietlonaNotatkaId = null;
+}
+
+function przejdzDoWynikuWizyty(globalIndex) {
+    const w = wizyty[globalIndex];
+    if (!w) return;
+
+    if (w.data) {
+        wybranaData = w.data;
+        const czesci = w.data.split('-');
+        if (czesci.length === 3) {
+            aktRok = parseInt(czesci[0], 10);
+            aktMiesiac = parseInt(czesci[1], 10) - 1;
+        }
+    }
+
+    rozwinietyWizytaIndex = globalIndex;
+    podswietlonyWizytaIndex = globalIndex;
+
+    zmienZakladka('kalendarz');
+    generujKalendarz();
+    renderujWizytyDnia({ przewinDoTeraz: false, docelowyWizytaIndex: globalIndex });
+}
+
+function przejdzDoWynikuNotatki(noteId) {
+    podswietlonaNotatkaId = noteId;
+    zmienZakladka('notatki');
+    renderujNotatki();
+
+    setTimeout(() => {
+        const el = document.getElementById(`notatka-karta-${noteId}`);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, 80);
+}
+
+// --- KOPIA ZAPASOWA (JSON) I SYNCTHING ---
+function toggleBackupMenu() {
+    const panel = document.getElementById('backup-actions-container');
+    panel.classList.toggle('open');
+}
+
+async function zbudujPelnaBazeDoKopi() {
+    const wszystkieZdjecia = await pobierzWszystkieZdjeciaZDB();
+    const zserializowaneZdjecia = [];
+
+    for (const z of wszystkieZdjecia) {
+        const base64 = await blobNaBase64(z.blob);
+        zserializowaneZdjecia.push({
+            id: z.id,
+            noteId: z.noteId,
+            name: z.name,
+            type: z.type,
+            size: z.blob ? z.blob.size : (z.size || 0),
+            dataBase64: base64
+        });
+    }
+
+    return {
+        wersja: APP_VERSION,
+        dataUtworzenia: new Date().toISOString(),
+        wizyty: wizyty,
+        wpisy: wpisy,
+        notatki: notatki,
+        notatkiZdjecia: zserializowaneZdjecia,
+        wlasneAccSat: JSON.parse(localStorage.getItem('wlasne_acc_sat')) || [],
+        wlasneAccDvbt: JSON.parse(localStorage.getItem('wlasne_acc_dvbt')) || [],
+        wlasneAccInternet: JSON.parse(localStorage.getItem('wlasne_acc_internet')) || [],
+        wlasneAccMonitoring: JSON.parse(localStorage.getItem('wlasne_acc_monitoring')) || [],
+        dvbtUlubioneTx: JSON.parse(localStorage.getItem('dvbt_ulubione_tx')) || [],
+        dvbtWlasneTx: JSON.parse(localStorage.getItem('dvbt_wlasne_tx')) || [],
+        satUlubione: JSON.parse(localStorage.getItem('sat_ulubione')) || [],
+        satWlasne: JSON.parse(localStorage.getItem('sat_wlasne')) || []
+    };
+}
+
+async function zapiszKopieBazy() {
+    try {
+        const pelnaBaza = await zbudujPelnaBazeDoKopi();
+        const jsonBlob = new Blob([JSON.stringify(pelnaBaza, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(jsonBlob);
+
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.href = url;
+        const dzisiajPlik = pobierzDzisiejszaDateStr();
+        downloadAnchor.download = `ksiegowy_backup_${dzisiajPlik}.json`;
+
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        await zapiszDoSyncthing();
+    } catch (err) {
+        alert("Błąd podczas tworzenia kopii zapasowej: " + err.message);
+    }
+}
+
+function triggerRestore() {
+    document.getElementById('restore-file-input').click();
+}
+
+async function przywracajBaze(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    try {
+        const tekst = await file.text();
+        const zawartosc = JSON.parse(tekst);
+
+        if (!zawartosc.wizyty || !zawartosc.wpisy || !zawartosc.notatki) {
+            alert("Wybrany plik nie ma poprawnej struktury danych!");
+            event.target.value = "";
+            return;
+        }
+
+        const liczbaZdjec = Array.isArray(zawartosc.notatkiZdjecia) ? zawartosc.notatkiZdjecia.length : 0;
+
+        if (confirm(`Czy na pewno chcesz przywrócić dane z pliku?\nZnaleziono:\n- Wizyt: ${zawartosc.wizyty.length}\n- Wpisów dziennika: ${zawartosc.wpisy.length}\n- Notatek: ${zawartosc.notatki.length}\n- Zdjęć w notatkach: ${liczbaZdjec}\n\nAktualne dane na urządzeniu zostaną nadpisane!`)) {
+            wizyty = zawartosc.wizyty;
+            wpisy = zawartosc.wpisy;
+
+            localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
+            localStorage.setItem('ksiegowosc_wpisy', JSON.stringify(wpisy));
+
+            if (zawartosc.wlasneAccSat) {
+                localStorage.setItem('wlasne_acc_sat', JSON.stringify(zawartosc.wlasneAccSat));
+            }
+            if (zawartosc.wlasneAccDvbt) {
+                localStorage.setItem('wlasne_acc_dvbt', JSON.stringify(zawartosc.wlasneAccDvbt));
+            }
+            if (zawartosc.wlasneAccInternet) {
+                localStorage.setItem('wlasne_acc_internet', JSON.stringify(zawartosc.wlasneAccInternet));
+            }
+            if (zawartosc.wlasneAccMonitoring) {
+                localStorage.setItem('wlasne_acc_monitoring', JSON.stringify(zawartosc.wlasneAccMonitoring));
+            }
+
+            await przywrocNotatkiIZdjeciaDoDB(zawartosc.notatki, zawartosc.notatkiZdjecia || []);
+            await zaladujNotatkiZIndexedDB();
+
+            generujKalendarz();
+            renderujWizytyDnia({ przewinDoTeraz: true });
+            renderujListe();
+            renderujNotatki();
+
+            alert("Dane oraz zdjęcia zostały pomyślnie przywrócone!");
+        }
+    } catch (err) {
+        alert("Błąd podczas odczytu pliku JSON: " + err.message);
+    }
+    event.target.value = "";
+}
+
+async function podlaczFolderSyncthing() {
+    if (!('showDirectoryPicker' in window)) {
+        alert("Twoja przeglądarka nie wspiera bezpośredniego dostępu do folderów. Używaj Chrome na Androidzie.");
+        return;
+    }
+
+    try {
+        syncthingDirHandle = await window.showDirectoryPicker();
+        alert("✅ Folder Syncthing został pomyślnie podłączony! Od teraz dane będą zapisywane tam automatycznie.");
+        await zapiszDoSyncthing();
+    } catch (err) {
+        if (err.name !== 'AbortError') {
+            console.error("Błąd wyboru folderu:", err);
+            alert("Nie udało się uzyskać dostępu do folderu.");
+        }
+    }
+}
+
+async function zapiszDoSyncthing() {
+    if (!syncthingDirHandle) return;
+
+    try {
+        const options = { mode: 'readwrite' };
+        if ((await syncthingDirHandle.queryPermission(options)) !== 'granted') {
+            if ((await syncthingDirHandle.requestPermission(options)) !== 'granted') {
+                return;
+            }
+        }
+
+        const pelnaBaza = await zbudujPelnaBazeDoKopi();
+        pelnaBaza.ostatniaModyfikacja = new Date().toISOString();
+
+        const fileHandle = await syncthingDirHandle.getFileHandle("web_asystent_dane.json", { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify(pelnaBaza, null, 2));
+        await writable.close();
+
+        console.log("🔄 Zsynchronizowano automatycznie (wraz ze zdjęciami) z folderem Syncthing.");
+    } catch (err) {
+        console.error("Błąd zapisu do Syncthing:", err);
+    }
+}
+
+// --- INICJALIZACJA STARTOWA I SERVICE WORKER ---
+document.addEventListener("DOMContentLoaded", async () => {
+    const versionEl = document.getElementById('app-version');
+    if (versionEl) {
+        versionEl.innerText = `v${APP_VERSION}`;
+    }
+
+    const dzisiajStr = pobierzDzisiejszaDateStr();
+    wybranaData = dzisiajStr;
+    aktRok = new Date().getFullYear();
+    aktMiesiac = new Date().getMonth();
+
+    const domyslnyModul = localStorage.getItem('web_asystent_domyslny_modul') || 'narzedzia';
+    zmienZakladka(domyslnyModul);
+
+    await initNotatkiDB();
+    await zaladujNotatkiZIndexedDB();
+
+    generujKalendarz();
+    renderujWizytyDnia({ przewinDoTeraz: true });
+    renderujListe();
+    renderujNotatki();
+    inicjalizujGesty();
+    inicjalizujGestyLightboxu();
+    inicjalizujPrzytrzymanieZakladek();
+    uruchomOdswiezanieWskaznikaTeraz();
+
+    const inputTelefon = document.getElementById('visit-client');
+    if (inputTelefon) {
+        inputTelefon.addEventListener('focus', () => {
+            if (inputTelefon.value === "Brak numeru") {
+                inputTelefon.value = "";
+            }
+        });
+
+        inputTelefon.addEventListener('blur', () => {
+            if (inputTelefon.value.trim() === "") {
+                inputTelefon.value = "Brak numeru";
+            }
+        });
+    }
+});
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('Service Worker zarejestrowany:', reg.scope))
+            .catch(err => console.log('Błąd SW:', err));
+    });
+}

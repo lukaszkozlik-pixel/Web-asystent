@@ -1,10 +1,13 @@
-const CACHE_NAME = 'Web-aystent-v3.4.1';
+const CACHE_NAME = 'Web-aystent-v3.4.2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
-  './app.js',
   './manifest.json',
+  './kalendarz.js',
+  './dziennik.js',
+  './notatki.js',
+  './main.js',
   './tools-src/dvbt.html',
   './tools-src/dvbt.js',
   './tools-src/dvbt.css',
@@ -16,10 +19,8 @@ const ASSETS_TO_CACHE = [
   './tools-src/internet.html',
   './tools-src/internet.js',
   './tools-src/monitoring.html',
-  './tools-src/monitoring.js',
-  './tools-src/bts.css',
-  './tools-src/bts.js',
-  './tools-src/bts.html'
+  './tools-src/monitoring.js'
+
   
 
 ];
