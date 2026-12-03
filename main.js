@@ -128,39 +128,6 @@ function inicjalizujPrzytrzymanieZakladek() {
     });
 }
 
-let touchstartX = 0;
-let touchendX = 0;
-
-function inicjalizujGesty() {
-    document.addEventListener('touchstart', e => {
-        touchstartX = e.changedTouches[0].screenX;
-    }, { passive: true });
-
-    document.addEventListener('touchend', e => {
-        touchendX = e.changedTouches[0].screenX;
-        przetworzGest();
-    }, { passive: true });
-}
-
-function przetworzGest() {
-    const lightbox = document.getElementById('note-photo-lightbox');
-    if (lightbox && lightbox.classList.contains('active')) return;
-
-    const wForm = document.querySelectorAll('.view.card');
-    for (let f of wForm) {
-        if (f.classList.contains('active') && f.id.includes('formularza')) return;
-    }
-
-    const roznica = touchendX - touchstartX;
-    const progPrzesuniecia = 70;
-    const currentIndex = ekranyKolejnosc.indexOf(aktualnyEkran);
-
-    if (roznica < -progPrzesuniecia && currentIndex < ekranyKolejnosc.length - 1) {
-        zmienZakladka(ekranyKolejnosc[currentIndex + 1]);
-    } else if (roznica > progPrzesuniecia && currentIndex > 0) {
-        zmienZakladka(ekranyKolejnosc[currentIndex - 1]);
-    }
-}
 
 // --- WYSZUKIWARKA WIZYT I NOTATEK ---
 function przelaczWyszukiwarke() {
@@ -524,8 +491,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderujWizytyDnia({ przewinDoTeraz: true });
     renderujListe();
     renderujNotatki();
-    inicjalizujGesty();
-    inicjalizujGestyLightboxu();
+    if (typeof inicjalizujGestyKalendarza === 'function') {
+        inicjalizujGestyKalendarza();
+    }  
     inicjalizujPrzytrzymanieZakladek();
     uruchomOdswiezanieWskaznikaTeraz();
 

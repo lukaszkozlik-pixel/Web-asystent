@@ -398,10 +398,69 @@ function generujKalendarz() {
 
 function wybierzDzien(dataStr) {
     wybranaData = dataStr;
+    const czesci = String(dataStr || '').split('-');
+    if (czesci.length === 3) {
+        aktRok = parseInt(czesci[0], 10);
+        aktMiesiac = parseInt(czesci[1], 10) - 1;
+    }
     rozwinietyWizytaIndex = null;
     podswietlonyWizytaIndex = null;
     generujKalendarz();
     renderujWizytyDnia({ przewinDoTeraz: true });
+}
+
+function przesunDzienKalendarza(deltaDni) {
+    const bazowa = wybranaData || pobierzDzisiejszaDateStr();
+    const czesci = bazowa.split('-').map(Number);
+    if (czesci.length !== 3 || czesci.some(Number.isNaN)) return;
+
+    const d = new Date(czesci[0], czesci[1] - 1, czesci[2]);
+    d.setDate(d.getDate() + deltaDni);
+
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    wybierzDzien(`${y}-${m}-${day}`);
+}
+
+function przejdzDoDzisiaj() {
+    const dzisiajStr = pobierzDzisiejszaDateStr();
+    wybierzDzien(dzisiajStr);
+}
+
+function inicjalizujGestyKalendarza() {
+    const kartaDnia = document.querySelector('#widok-kalendarza .day-schedule-card');
+    if (!kartaDnia) return;
+
+    let startX = 0;
+    let startY = 0;
+
+    kartaDnia.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        startX = e.changedTouches[0].screenX;
+        startY = e.changedTouches[0].screenY;
+    }, { passive: true });
+
+    kartaDnia.addEventListener('touchend', e => {
+        if (aktualnyEkran !== 'kalendarz') return;
+        if (e.changedTouches.length !== 1) return;
+
+        const lightbox = document.getElementById('note-photo-lightbox');
+        if (lightbox && lightbox.classList.contains('active')) return;
+
+        const deltaX = e.changedTouches[0].screenX - startX;
+        const deltaY = e.changedTouches[0].screenY - startY;
+
+        if (Math.abs(deltaX) < 65 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.2) {
+            return;
+        }
+
+        if (deltaX < 0) {
+            przesunDzienKalendarza(1);
+        } else {
+            przesunDzienKalendarza(-1);
+        }
+    }, { passive: true });
 }
 
 // --- WIDOK DNIA ---
@@ -434,6 +493,9 @@ function zbudujKafelekWizyty(w, globalIndex, pokazGodzine = true) {
     const isHighlighted = podswietlonyWizytaIndex === globalIndex;
     const adresTekst = w.adres ? bezpiecznyTekstKalendarza(w.adres) : 'Brak adresu';
     const godzTekst = w.calyDzien ? 'Cały dzień' : bezpiecznyTekstKalendarza(w.godzina || '');
+    const opisPodglad = (w.opis || '').trim()
+        ? `<div class="visit-chip-desc">${bezpiecznyTekstKalendarza(w.opis.trim())}</div>`
+        : '';
 
     return `
         <div id="wizyta-kafelek-${globalIndex}"
@@ -441,6 +503,7 @@ function zbudujKafelekWizyty(w, globalIndex, pokazGodzine = true) {
              onclick="przelaczDymekWizyty(${globalIndex}, event)">
             ${pokazGodzine && godzTekst ? `<div class="visit-chip-head">🕒 ${godzTekst}</div>` : ''}
             <div class="visit-chip-address">${adresTekst}</div>
+            ${opisPodglad}
         </div>
     `;
 }
@@ -489,6 +552,7 @@ function renderujWizytyDnia(opcje = {}) {
     const stickyCalodniowe = document.getElementById('wizyty-calodniowe-sticky');
     const kontener = document.getElementById('lista-wizyt-dnia');
     const tytulDnia = document.getElementById('selected-day-title');
+    const btnToday = document.getElementById('btn-go-today');
 
     stickyCalodniowe.innerHTML = "";
     kontener.innerHTML = "";
@@ -542,6 +606,10 @@ function renderujWizytyDnia(opcje = {}) {
     const terazObj = new Date();
     const dzisiajStr = pobierzDzisiejszaDateStr();
     const jestDzis = wybranaData === dzisiajStr;
+    if (btnToday) {
+        btnToday.disabled = jestDzis;
+    }
+
     const terazMinuty = terazObj.getHours() * 60 + terazObj.getMinutes();
     const aktywnySlotTeraz = (jestDzis && terazMinuty >= startMin && terazMinuty <= koniecMin)
         ? minutyNaKluczSlotu30(terazMinuty)

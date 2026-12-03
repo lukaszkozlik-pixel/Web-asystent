@@ -443,20 +443,6 @@ function inicjalizujGestyLightboxu() {
     const stage = document.getElementById('lightbox-stage');
     if (!stage) return;
 
-    let lbStartX = 0;
-    stage.addEventListener('touchstart', e => {
-        if (e.touches.length === 1) {
-            lbStartX = e.changedTouches[0].screenX;
-        }
-    }, { passive: true });
-
-    stage.addEventListener('touchend', e => {
-        if (e.changedTouches.length !== 1) return;
-        const deltaX = e.changedTouches[0].screenX - lbStartX;
-        if (deltaX < -60) przelaczZdjecieLightbox(1);
-        if (deltaX > 60) przelaczZdjecieLightbox(-1);
-    }, { passive: true });
-
     document.addEventListener('keydown', e => {
         const lb = document.getElementById('note-photo-lightbox');
         if (!lb || !lb.classList.contains('active')) return;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Web-asystent-v3.4.3-2';
+const CACHE_NAME = 'Web-asystent-v3.4.4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

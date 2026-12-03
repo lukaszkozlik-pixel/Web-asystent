@@ -799,3 +799,45 @@ input[type="date"], input[type="time"], input[type="text"], input[type="number"]
     background: #fff;
     cursor: pointer;
 }
+
+/* Podgląd opisu w kafelku wizyty w kalendarzu */
+.visit-chip-desc {
+    font-size: 0.78rem;
+    opacity: 0.85;
+    margin-top: 2px;
+    line-height: 1.25;
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+/* Przycisk powrotu do dzisiejszego dnia obok lupki */
+.btn-today-jump {
+    background: var(--nav-active, #34495e);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-today-jump:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+/* Swobodne zaznaczanie fragmentów tekstu (np. nr telefonu lub zdania) w notatkach */
+.note-item,
+.note-item .note-info,
+.note-item p,
+.note-item strong,
+.note-item small {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+}
