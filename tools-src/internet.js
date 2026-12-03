@@ -57,6 +57,7 @@ function toggleAcc(header) {
 
 /* --- 1. KALKULATOR PODSIECI IPv4 / CIDR --- */
 function parseIpv4(ipStr) {
+    if (typeof ipStr !== 'string') return null;
     const parts = ipStr.trim().split('.');
     if (parts.length !== 4) return null;
     let num = 0;
@@ -101,7 +102,7 @@ function calcSubnet() {
     const summaryEl = document.getElementById('subnetSummary');
     const peerAlert = document.getElementById('subPeerAlert');
 
-    if (ipInt === null) {
+    if (ipInt === null || Number.isNaN(prefix) || prefix < 0 || prefix > 32) {
         summaryEl.innerText = "⚠️ Wpisz poprawny adres IPv4 (np. 192.168.1.108)";
         summaryEl.style.color = "#c62828";
         peerAlert.style.display = "none";
@@ -127,7 +128,7 @@ function calcSubnet() {
         const firstHost = intToIpv4((netInt + 1) >>> 0);
         const lastHost = intToIpv4((bcastInt - 1) >>> 0);
         hostRangeStr = `${firstHost} – ${lastHost}`;
-        hostCount = Math.pow(2, 32 - prefix) - 2;
+        hostCount = Math.max(0, Math.pow(2, 32 - prefix) - 2);
     }
 
     summaryEl.innerText = `Sieć: ${intToIpv4(netInt)}/${prefix}`;
@@ -174,8 +175,8 @@ function formatDuration(totalSeconds) {
 }
 
 function calcSpeed() {
-    const mbps = parseFloat(document.getElementById('speedMbps').value) || 0;
-    const fileGb = parseFloat(document.getElementById('fileSizeGb').value) || 0;
+    const mbps = Math.max(0, parseFloat(document.getElementById('speedMbps').value) || 0);
+    const fileGb = Math.max(0, parseFloat(document.getElementById('fileSizeGb').value) || 0);
     const mbs = mbps / 8;
 
     document.getElementById('speedRes').innerText = `Realny transfer: ${mbs.toFixed(2)} MB/s`;
@@ -187,9 +188,9 @@ function calcSpeed() {
         document.getElementById('timeCustomFile').innerText = "-";
     }
 
-    const streams = parseInt(document.getElementById('streamCount').value, 10) || 0;
-    const kbps = parseFloat(document.getElementById('streamKbps').value) || 0;
-    const availMbps = parseFloat(document.getElementById('availUploadMbps').value) || 0;
+    const streams = Math.max(0, parseInt(document.getElementById('streamCount').value, 10) || 0);
+    const kbps = Math.max(0, parseFloat(document.getElementById('streamKbps').value) || 0);
+    const availMbps = Math.max(0, parseFloat(document.getElementById('availUploadMbps').value) || 0);
 
     const usedMbps = (streams * kbps) / 1024;
     const freeMbps = availMbps - usedMbps;
@@ -225,21 +226,30 @@ function renderujCustomAccs() {
     list.innerHTML = "";
 
     customAccs.forEach((item, index) => {
-        list.innerHTML += `
-            <div class="accordion">
-                <div class="acc-header custom-note" onclick="toggleAcc(this)">
-                    <span>📝 ${escapeHTML(item.tytul)}</span>
-                    <span class="acc-icon">+</span>
-                </div>
-                <div class="acc-content">
-                    <div class="custom-note-body">${escapeHTML(item.tresc)}</div>
-                    <div class="custom-note-actions">
-                        <button style="background:#f39c12; color:white;" onclick="edytujCustomAcc(${index})">✏️ Edytuj</button>
-                        <button style="background:#e74c3c; color:white;" onclick="usunCustomAcc(${index})">🗑️ Usuń</button>
-                    </div>
-                </div>
+        const acc = document.createElement('div');
+        acc.className = 'accordion';
+
+        const header = document.createElement('div');
+        header.className = 'acc-header custom-note';
+        header.innerHTML = `<span>📝 ${escapeHTML(item.tytul)}</span><span class="acc-icon">+</span>`;
+        header.addEventListener('click', () => toggleAcc(header));
+
+        const content = document.createElement('div');
+        content.className = 'acc-content';
+        content.innerHTML = `
+            <div class="custom-note-body">${escapeHTML(item.tresc)}</div>
+            <div class="custom-note-actions">
+                <button type="button" class="btn-edit-note" style="background:#f39c12; color:white;">✏️ Edytuj</button>
+                <button type="button" class="btn-del-note" style="background:#e74c3c; color:white;">🗑️ Usuń</button>
             </div>
         `;
+
+        content.querySelector('.btn-edit-note')?.addEventListener('click', () => edytujCustomAcc(index));
+        content.querySelector('.btn-del-note')?.addEventListener('click', () => usunCustomAcc(index));
+
+        acc.appendChild(header);
+        acc.appendChild(content);
+        list.appendChild(acc);
     });
 }
 
@@ -282,13 +292,14 @@ function zapiszCustomAcc() {
 function edytujCustomAcc(index) {
     const item = customAccs[index];
     if (!item) return;
-    document.getElementById('edit-acc-index').value = index;
+    document.getElementById('edit-acc-index').value = String(index);
     document.getElementById('form-acc-title').innerText = "Edytuj notatkę";
     document.getElementById('acc-title-input').value = item.tytul;
     document.getElementById('acc-body-input').value = item.tresc;
-    document.getElementById('custom-acc-form').style.display = "block";
+    const form = document.getElementById('custom-acc-form');
+    form.style.display = "block";
     document.getElementById('btn-show-form').style.display = "none";
-    document.getElementById('custom-acc-form').scrollIntoView({ behavior: 'smooth' });
+    form.scrollIntoView({ behavior: 'smooth' });
 }
 
 function usunCustomAcc(index) {
@@ -301,7 +312,7 @@ function usunCustomAcc(index) {
 }
 
 function escapeHTML(str) {
-    return String(str).replace(/[&<>'"]/g, tag => ({
+    return String(str ?? "").replace(/[&<>'"]/g, tag => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
     }[tag]));
 }

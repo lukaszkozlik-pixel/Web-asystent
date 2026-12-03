@@ -33,11 +33,24 @@
             <button type="button" class="btn-reset-offset" onclick="resetOffset()">Reset</button>
         </div>
 
-        <div class="map-wrapper">
+        <div class="sat-mode-switch">
+            <button type="button" id="btn-sat-mode-map" class="sat-mode-btn active" onclick="setSatViewMode('map')">🗺️ Mapa</button>
+            <button type="button" id="btn-sat-mode-radar" class="sat-mode-btn" onclick="setSatViewMode('radar')">🎯 Radar offline</button>
+        </div>
+
+        <div id="sat-map-view-container" class="map-wrapper">
             <div id="map"></div>
             <button type="button" class="btn-recenter" title="Wycentruj na mojej pozycji" onclick="wycentrujMape()">⌖</button>
             <button type="button" class="btn-fullscreen" title="Pełny ekran mapy" onclick="toggleFullscreen()">⛶</button>
         </div>
+
+        <div id="sat-radar-view-container" class="sat-radar-box" style="display: none;">
+            <canvas id="satRadarCanvas" width="360" height="300"></canvas>
+            <div id="sat-radar-info-bar" class="sat-radar-info-bar">
+                Wybierz satelitę z listy, aby zobaczyć azymut, elewację i kierunek celowania.
+            </div>
+        </div>
+
 
         <div class="section-box">
             <div class="section-header-row">

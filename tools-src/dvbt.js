@@ -4,6 +4,7 @@ let userCoords = null;
 let currentHeading = 0;
 let selectedTxId = null;
 let otherTxExpanded = false;
+let uzywaAbsoluteCompass = false;
 
 let compassOffset = parseInt(localStorage.getItem('compass_offset') || '0', 10);
 if (Number.isNaN(compassOffset)) compassOffset = 0;
@@ -83,6 +84,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById('offset-val').innerText = compassOffset;
     }
     renderFreqTable(freqReferenceData);
+    renderList();
     initMap();
     setupCompass();
     renderujCustomAccs();
@@ -90,6 +92,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function getAllTransmitters() {
     return [...defaultTransmitters, ...customTransmitters];
+}
+
+function ustawStatusGPS(html) {
+    const banner = document.getElementById('gps-status-banner');
+    if (banner) banner.innerHTML = html;
 }
 
 /* --- PRZEŁĄCZANIE ZAKŁADEK GŁÓWNYCH --- */
@@ -170,8 +177,13 @@ function filterFreqTable() {
     renderFreqTable(filtered);
 }
 
-/* --- MAPA, GPS I KOMPAS --- */
+/* --- MAPA, GPS I KOMPAS (ANDROID) --- */
 function initMap(lat, lon) {
+    if (typeof L === 'undefined') {
+        setMapViewMode('radar')
+        return;
+    }
+
     const startLat = lat || 50.25;
     const startLon = lon || 19.0;
 
@@ -199,8 +211,10 @@ function initMap(lat, lon) {
     }, null, { position: 'topright' }).addTo(map);
 
     if (navigator.geolocation) {
+        ustawStatusGPS(`<div class="gps-placeholder" style="padding: 8px;">⏳ Pobieram pozycję GPS...</div>`);
         navigator.geolocation.watchPosition(pos => {
             userCoords = [pos.coords.latitude, pos.coords.longitude];
+            ustawStatusGPS("");
 
             if (!userMarker) {
                 map.setView(userCoords, 16);
@@ -232,38 +246,37 @@ function initMap(lat, lon) {
             }
 
             renderList();
+            if (mapViewMode === 'radar') renderRadar();
+            
         }, err => {
             console.error("Błąd GPS:", err);
-            document.getElementById("favorite-transmitter-list").innerHTML =
-                `<div class="gps-placeholder" style="color:#d93025; font-weight:bold;">
-                    ⚠️ Brak sygnału GPS (${err.message}).<br><small style="color:#666;">Włącz lokalizację w ustawieniach.</small>
-                 </div>`;
+            ustawStatusGPS(
+                `<div class="gps-placeholder" style="color:#d93025; font-weight:bold; padding: 10px;">
+                    ⚠️ Brak sygnału GPS (${escapeHTML(err.message)}).<br><small style="color:#666;">Włącz lokalizację w ustawieniach Androida.</small>
+                 </div>`
+            );
+            renderList();
         }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     } else {
+        ustawStatusGPS(`<div class="gps-placeholder" style="color:#d93025;">⚠️ Przeglądarka nie obsługuje GPS.</div>`);
         renderList();
     }
 }
 
 function setupCompass() {
-    if (window.DeviceOrientationEvent) {
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-            document.getElementById('compass-btn').style.display = 'block';
-        } else {
-            window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-            window.addEventListener('deviceorientation', handleOrientation, true);
-        }
-    }
-}
+    if (!window.DeviceOrientationEvent) return;
 
-function initCompass() {
-    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        DeviceOrientationEvent.requestPermission().then(response => {
-            if (response === 'granted') {
-                window.addEventListener('deviceorientation', handleOrientation, true);
-                document.getElementById('compass-btn').style.display = 'none';
-            }
-        }).catch(console.error);
-    }
+    window.addEventListener('deviceorientationabsolute', e => {
+        if (e.alpha !== null && e.alpha !== undefined) {
+            uzywaAbsoluteCompass = true;
+            handleOrientation(e);
+        }
+    }, true);
+
+    window.addEventListener('deviceorientation', e => {
+        if (uzywaAbsoluteCompass) return;
+        handleOrientation(e);
+    }, true);
 }
 
 function zmienOffset(val) {
@@ -281,26 +294,22 @@ function resetOffset() {
 }
 
 function handleOrientation(e) {
-    let heading = e.webkitCompassHeading || e.alpha;
-    if (heading !== null && heading !== undefined) {
-        if (!e.webkitCompassHeading && e.alpha) {
-            heading = 360 - e.alpha;
-        }
+    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) return;
 
-        heading = (heading + compassOffset + 360) % 360;
+    let heading = (360 - e.alpha + compassOffset + 360) % 360;
 
-        let diff = heading - currentHeading;
-        if (diff > 180) diff -= 360;
-        if (diff < -180) diff += 360;
+    let diff = heading - currentHeading;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
 
-        currentHeading += diff * 0.25;
-        currentHeading = (currentHeading + 360) % 360;
+    currentHeading += diff * 0.25;
+    currentHeading = (currentHeading + 360) % 360;
 
-        const arrow = document.getElementById('phone-arrow');
-        if (arrow) {
-            arrow.style.transform = `rotate(${currentHeading}deg)`;
-        }
+    const arrow = document.getElementById('phone-arrow');
+    if (arrow) {
+        arrow.style.transform = `rotate(${currentHeading}deg)`;
     }
+    if (mapViewMode === 'radar') renderRadar();
 }
 
 function wycentrujMape() {
@@ -391,14 +400,13 @@ function zbudujKarteNadajnika(tx) {
 
     const card = document.createElement('div');
     card.className = `transmitter-card ${isActive ? 'active' : ''}`;
-    card.onclick = () => wybierzNadajnik(tx.id);
+    card.addEventListener('click', () => wybierzNadajnik(tx.id));
 
     card.innerHTML = `
         <div class="tx-left">
             <button type="button"
                     class="btn-fav-star ${isFav ? 'is-fav' : ''}"
-                    title="${isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}"
-                    onclick="przelaczUlubiony('${tx.id}', event)">${isFav ? '★' : '☆'}</button>
+                    title="${isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${isFav ? '★' : '☆'}</button>
             <div style="min-width:0;">
                 <div class="tx-name">${escapeHTML(tx.name)}</div>
                 <div class="distance">Odległość: <b>${distText}</b></div>
@@ -410,6 +418,12 @@ function zbudujKarteNadajnika(tx) {
             <div style="font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: bold;">Azymut</div>
         </div>
     `;
+
+    const starBtn = card.querySelector('.btn-fav-star');
+    if (starBtn) {
+        starBtn.addEventListener('click', event => przelaczUlubiony(tx.id, event));
+    }
+
     return card;
 }
 
@@ -476,6 +490,7 @@ function wybierzNadajnik(txId) {
     }
 
     selectedTxId = txId;
+    if (mapViewMode === 'radar') renderRadar();
     renderList();
     rysujLinieDoNadajnika(tx, true);
 }
@@ -650,9 +665,170 @@ function escapeHTML(str) {
     }[tag]));
 }
 
+window.addEventListener("resize", () => {
+    if (map) map.invalidateSize();
+});
+
 document.addEventListener("fullscreenchange", () => {
     setTimeout(() => { if (map) map.invalidateSize(); }, 200);
 });
 document.addEventListener("webkitfullscreenchange", () => {
     setTimeout(() => { if (map) map.invalidateSize(); }, 200);
 });
+
+let mapViewMode = 'map';
+
+function setMapViewMode(mode) {
+    mapViewMode = mode === 'radar' ? 'radar' : 'map';
+
+    const mapWrap = document.getElementById('map-view-container');
+    const radarWrap = document.getElementById('radar-view-container');
+    const btnMap = document.getElementById('btn-mode-map');
+    const btnRadar = document.getElementById('btn-mode-radar');
+
+    if (btnMap) btnMap.classList.toggle('active', mapViewMode === 'map');
+    if (btnRadar) btnRadar.classList.toggle('active', mapViewMode === 'radar');
+
+    if (mapWrap) mapWrap.style.display = mapViewMode === 'map' ? 'block' : 'none';
+    if (radarWrap) radarWrap.style.display = mapViewMode === 'radar' ? 'block' : 'none';
+
+    if (mapViewMode === 'map' && map) {
+        setTimeout(() => map.invalidateSize(), 120);
+    } else if (mapViewMode === 'radar') {
+        renderRadar();
+    }
+}
+
+function renderRadar() {
+    const canvas = document.getElementById('radarCanvas');
+    const infoBar = document.getElementById('radar-info-bar');
+    if (!canvas) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.clientWidth || 360;
+    const cssHeight = canvas.clientHeight || 300;
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+        canvas.width = Math.round(cssWidth * dpr);
+        canvas.height = Math.round(cssHeight * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+    const cx = cssWidth / 2;
+    const cy = cssHeight / 2;
+    const maxRadius = Math.min(cx, cy) - 26;
+    const maxRangeKm = 100;
+
+    // Obrót całego radaru tak, aby góra ekranu odpowiadała kierunkowi patrzenia telefonu
+    // (kiedy kompas działa, obracamy układ względem currentHeading)
+    const rotRad = (-currentHeading * Math.PI) / 180;
+
+    // Pierścienie odległości (25, 50, 100 km)
+    [0.25, 0.5, 1].forEach(frac => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxRadius * frac, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(`${Math.round(maxRangeKm * frac)} km`, cx + 4, cy - maxRadius * frac + 11);
+    });
+
+    // Linie kierunkowe obracane razem z kompasem
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotRad);
+
+    // Oś N / E / S / W
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(0, -maxRadius - 8);
+    ctx.lineTo(0, maxRadius + 8);
+    ctx.moveTo(-maxRadius - 8, 0);
+    ctx.lineTo(maxRadius + 8, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', 0, -maxRadius - 10);
+
+    // Nadajniki na radarze
+    if (userCoords) {
+        const all = getAllTransmitters().map(tx => ({
+            ...tx,
+            dist: calculateDistance(userCoords[0], userCoords[1], tx.lat, tx.lon),
+            bear: calculateBearing(userCoords[0], userCoords[1], tx.lat, tx.lon)
+        }));
+
+        all.forEach(tx => {
+            const r = Math.min(tx.dist / maxRangeKm, 1) * maxRadius;
+            const angleRad = ((tx.bear - 90) * Math.PI) / 180;
+            const px = Math.cos(angleRad) * r;
+            const py = Math.sin(angleRad) * r;
+            const isSelected = tx.id === selectedTxId;
+            const isFav = favoriteTxIds.includes(tx.id);
+
+            if (isSelected) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(px, py);
+                ctx.strokeStyle = '#f87171';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+            }
+
+            ctx.beginPath();
+            ctx.arc(px, py, isSelected ? 6 : 4, 0, Math.PI * 2);
+            ctx.fillStyle = isSelected ? '#ef4444' : (isFav ? '#f59e0b' : '#94a3b8');
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            if (isSelected || isFav) {
+                ctx.fillStyle = isSelected ? '#fca5a5' : '#e2e8f0';
+                ctx.font = isSelected ? 'bold 11px sans-serif' : '10px sans-serif';
+                ctx.fillText(tx.name.split('/')[0].trim(), px, py - 8);
+            }
+        });
+    }
+
+    ctx.restore();
+
+    // Wskaźnik kierunku przodu telefonu (zawsze w górę na ekranie)
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 12);
+    ctx.lineTo(cx - 6, cy + 4);
+    ctx.lineTo(cx + 6, cy + 4);
+    ctx.closePath();
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+
+    ctx.restore();
+
+    if (infoBar) {
+        const headingDeg = Math.round(currentHeading);
+        if (!userCoords) {
+            infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Brak pozycji GPS (włącz lokalizację, aby zobaczyć odległości i azymuty).`;
+        } else if (selectedTxId) {
+            const tx = getAllTransmitters().find(t => t.id === selectedTxId);
+            if (tx) {
+                const dist = calculateDistance(userCoords[0], userCoords[1], tx.lat, tx.lon).toFixed(1);
+                const bear = calculateBearing(userCoords[0], userCoords[1], tx.lat, tx.lon);
+                const diff = ((bear - headingDeg + 540) % 360) - 180;
+                const hint = Math.abs(diff) <= 8
+                    ? '✅ Cel na wprost!'
+                    : (diff > 0 ? `Obróć w prawo o ${Math.round(diff)}°` : `Obróć w lewo o ${Math.round(Math.abs(diff))}°`);
+                infoBar.innerHTML = `<b>${escapeHTML(tx.name)}</b>: azymut <b>${bear}°</b> · <b>${dist} km</b> | Telefon: <b>${headingDeg}°</b> (${hint})`;
+            }
+        } else {
+            infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Kliknij nadajnik poniżej, aby wyznaczyć kąt celowania.`;
+        }
+    }
+}

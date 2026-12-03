@@ -3,6 +3,7 @@ let userCoords = null;
 let currentHeading = 0;
 let selectedSatId = null;
 let otherSatExpanded = false;
+let uzywaAbsoluteCompass = false;
 
 let compassOffset = parseInt(localStorage.getItem('compass_offset') || '0', 10);
 if (Number.isNaN(compassOffset)) compassOffset = 0;
@@ -68,12 +69,25 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     renderUnicableTable(unicableData);
     renderujCustomAccs();
+    displaySatellites();
     initMap();
     setupCompass();
 });
 
 function getAllSatellites() {
     return [...defaultSatellites, ...customSatellites];
+}
+
+function ustawStatusGPS(html) {
+    const favContainer = document.getElementById('favorite-sat-list');
+    if (!favContainer) return;
+    let banner = document.getElementById('sat-gps-status-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'sat-gps-status-banner';
+        favContainer.parentNode.insertBefore(banner, favContainer);
+    }
+    banner.innerHTML = html;
 }
 
 /* --- ZAKŁADKI --- */
@@ -147,8 +161,13 @@ function filterUnicableTable() {
     renderUnicableTable(filtered);
 }
 
-/* --- MAPA, GPS I KOMPAS --- */
+/* --- MAPA, GPS I KOMPAS (ANDROID) --- */
 function initMap() {
+    if (typeof L === 'undefined') {
+        setSatViewMode('radar');
+        return;
+    }
+
     const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '© OpenStreetMap'
@@ -177,8 +196,10 @@ function initMap() {
     }, null, { position: 'topright' }).addTo(map);
 
     if (navigator.geolocation) {
+        ustawStatusGPS(`<div class="gps-placeholder" style="padding: 8px;">⏳ Pobieram pozycję GPS...</div>`);
         navigator.geolocation.watchPosition(position => {
             userCoords = [position.coords.latitude, position.coords.longitude];
+            ustawStatusGPS("");
 
             if (!userMarker) {
                 map.setView(userCoords, 16);
@@ -212,35 +233,37 @@ function initMap() {
             }
 
             displaySatellites();
-        }, () => {
-            document.getElementById('favorite-sat-list').innerHTML =
-                "<div class='gps-placeholder' style='color:#d93025; font-weight:bold;'>Błąd GPS. Włącz lokalizację w telefonie.</div>";
-        }, { enableHighAccuracy: true });
+            if (satViewMode === 'radar') renderSatRadar();
+
+        }, err => {
+            console.error("Błąd GPS:", err);
+            ustawStatusGPS(
+                `<div class="gps-placeholder" style="color:#d93025; font-weight:bold; padding: 10px;">
+                    ⚠️ Błąd GPS (${escapeHTML(err.message)}). Włącz lokalizację w telefonie.
+                 </div>`
+            );
+            displaySatellites();
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     } else {
+        ustawStatusGPS(`<div class="gps-placeholder" style="color:#d93025; padding: 8px;">⚠️ Przeglądarka nie obsługuje GPS.</div>`);
         displaySatellites();
     }
 }
 
 function setupCompass() {
-    if (window.DeviceOrientationEvent) {
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-            document.getElementById('compass-btn').style.display = 'block';
-        } else {
-            window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-            window.addEventListener('deviceorientation', handleOrientation, true);
-        }
-    }
-}
+    if (!window.DeviceOrientationEvent) return;
 
-function initCompass() {
-    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        DeviceOrientationEvent.requestPermission().then(response => {
-            if (response === 'granted') {
-                window.addEventListener('deviceorientation', handleOrientation, true);
-                document.getElementById('compass-btn').style.display = 'none';
-            }
-        }).catch(console.error);
-    }
+    window.addEventListener('deviceorientationabsolute', e => {
+        if (typeof e.alpha === 'number' && !Number.isNaN(e.alpha)) {
+            uzywaAbsoluteCompass = true;
+            handleOrientation(e);
+        }
+    }, true);
+
+    window.addEventListener('deviceorientation', e => {
+        if (uzywaAbsoluteCompass) return;
+        handleOrientation(e);
+    }, true);
 }
 
 function zmienOffset(val) {
@@ -258,26 +281,22 @@ function resetOffset() {
 }
 
 function handleOrientation(e) {
-    let heading = e.webkitCompassHeading || e.alpha;
-    if (heading !== null && heading !== undefined) {
-        if (!e.webkitCompassHeading && e.alpha) {
-            heading = 360 - e.alpha;
-        }
+    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) return;
 
-        heading = (heading + compassOffset + 360) % 360;
+    let heading = (360 - e.alpha + compassOffset + 360) % 360;
 
-        let diff = heading - currentHeading;
-        if (diff > 180) diff -= 360;
-        if (diff < -180) diff += 360;
+    let diff = heading - currentHeading;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
 
-        currentHeading += diff * 0.25;
-        currentHeading = (currentHeading + 360) % 360;
+    currentHeading += diff * 0.25;
+    currentHeading = (currentHeading + 360) % 360;
 
-        const arrow = document.getElementById('phone-arrow');
-        if (arrow) {
-            arrow.style.transform = `rotate(${currentHeading}deg)`;
-        }
+    const arrow = document.getElementById('phone-arrow');
+    if (arrow) {
+        arrow.style.transform = `rotate(${currentHeading}deg)`;
     }
+    if (satViewMode === 'radar') renderSatRadar();
 }
 
 function wycentrujMape() {
@@ -372,16 +391,26 @@ function zbudujKarteSatelity(sat) {
         <div class="sat-left">
             <button type="button"
                     class="btn-fav-star ${isFav ? 'is-fav' : ''}"
-                    title="${isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}"
-                    onclick="przelaczUlubionySat('${sat.id}', event)">${isFav ? '★' : '☆'}</button>
+                    title="${isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${isFav ? '★' : '☆'}</button>
             <div class="sat-info">
                 <span class="sat-name">${escapeHTML(sat.name)}</span>
                 <span class="sat-pos">Pozycja: ${escapeHTML(posLabel)}</span>
                 <span class="sat-angles">Azymut: ${az} | Elewacja: ${el}</span>
             </div>
         </div>
-        <button type="button" class="btn-line" onclick="wybierzSatelite('${sat.id}')">${isActive ? 'WYBRANY' : 'WYBIERZ'}</button>
+        <button type="button" class="btn-line">${isActive ? 'WYBRANY' : 'WYBIERZ'}</button>
     `;
+
+    const starBtn = card.querySelector('.btn-fav-star');
+    if (starBtn) {
+        starBtn.addEventListener('click', event => przelaczUlubionySat(sat.id, event));
+    }
+
+    const lineBtn = card.querySelector('.btn-line');
+    if (lineBtn) {
+        lineBtn.addEventListener('click', () => wybierzSatelite(sat.id));
+    }
+
     return card;
 }
 
@@ -425,7 +454,7 @@ function displaySatellites() {
 
 function wybierzSatelite(satId) {
     const sat = getAllSatellites().find(s => s.id === satId);
-    if (!sat || !userCoords) return;
+    if (!sat) return;
 
     if (selectedSatId === satId) {
         if (currentLine && map) {
@@ -437,7 +466,13 @@ function wybierzSatelite(satId) {
         return;
     }
 
+    if (!userCoords) {
+        alert("Brak pozycji GPS — włącz lokalizację, aby wyznaczyć azymut i elewację satelity.");
+        return;
+    }
+
     selectedSatId = satId;
+    if (satViewMode === 'radar') renderSatRadar();
     displaySatellites();
 
     const az = calculateAzimuth(userCoords[0], userCoords[1], sat.lon);
@@ -594,9 +629,169 @@ function escapeHTML(str) {
     }[tag]));
 }
 
+window.addEventListener("resize", () => {
+    if (map) map.invalidateSize();
+});
+
 document.addEventListener("fullscreenchange", () => {
     setTimeout(() => { if (map) map.invalidateSize(); }, 200);
 });
 document.addEventListener("webkitfullscreenchange", () => {
     setTimeout(() => { if (map) map.invalidateSize(); }, 200);
 });
+
+let satViewMode = 'map';
+
+function setSatViewMode(mode) {
+    satViewMode = mode === 'radar' ? 'radar' : 'map';
+
+    const mapWrap = document.getElementById('sat-map-view-container');
+    const radarWrap = document.getElementById('sat-radar-view-container');
+    const btnMap = document.getElementById('btn-sat-mode-map');
+    const btnRadar = document.getElementById('btn-sat-mode-radar');
+
+    if (btnMap) btnMap.classList.toggle('active', satViewMode === 'map');
+    if (btnRadar) btnRadar.classList.toggle('active', satViewMode === 'radar');
+
+    if (mapWrap) mapWrap.style.display = satViewMode === 'map' ? 'block' : 'none';
+    if (radarWrap) radarWrap.style.display = satViewMode === 'radar' ? 'block' : 'none';
+
+    if (satViewMode === 'map' && map) {
+        setTimeout(() => map.invalidateSize(), 120);
+    } else if (satViewMode === 'radar') {
+        renderSatRadar();
+    }
+}
+
+function renderSatRadar() {
+    const canvas = document.getElementById('satRadarCanvas');
+    const infoBar = document.getElementById('sat-radar-info-bar');
+    if (!canvas) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.clientWidth || 360;
+    const cssHeight = canvas.clientHeight || 290;
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+        canvas.width = Math.round(cssWidth * dpr);
+        canvas.height = Math.round(cssHeight * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+    const cx = cssWidth / 2;
+    const cy = cssHeight / 2;
+    const radius = Math.min(cx, cy) - 28;
+    const rotRad = (-currentHeading * Math.PI) / 180;
+
+    // Zewnętrzny okrąg i podziałka kierunków co 30°
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotRad);
+
+    for (let deg = 0; deg < 360; deg += 30) {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        const inner = deg % 90 === 0 ? radius - 8 : radius - 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(rad) * inner, Math.sin(rad) * inner);
+        ctx.lineTo(Math.cos(rad) * radius, Math.sin(rad) * radius);
+        ctx.strokeStyle = deg % 90 === 0 ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = deg % 90 === 0 ? 1.5 : 1;
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', 0, -radius - 10);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('S', 0, radius + 14);
+    ctx.fillText('E', radius + 10, 4);
+    ctx.fillText('W', -radius - 11, 4);
+
+    // Pozycje satelitów na obwodzie/pierścieniu według azymutu
+    if (userCoords) {
+        const all = getAllSatellites();
+        all.forEach(sat => {
+            const az = calculateAzimuth(userCoords[0], userCoords[1], sat.lon);
+            const isSelected = sat.id === selectedSatId;
+            const isFav = favoriteSatIds.includes(sat.id);
+            const r = isSelected ? radius * 0.85 : radius * 0.72;
+            const angleRad = ((az - 90) * Math.PI) / 180;
+            const px = Math.cos(angleRad) * r;
+            const py = Math.sin(angleRad) * r;
+
+            if (isSelected) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(px, py);
+                ctx.strokeStyle = '#00e676';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+            }
+
+            ctx.beginPath();
+            ctx.arc(px, py, isSelected ? 6.5 : 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = isSelected ? '#00e676' : (isFav ? '#f59e0b' : '#94a3b8');
+            ctx.fill();
+            ctx.strokeStyle = '#0b192c';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            if (isSelected || isFav) {
+                ctx.fillStyle = isSelected ? '#86efac' : '#e2e8f0';
+                ctx.font = isSelected ? 'bold 11px sans-serif' : '10px sans-serif';
+                ctx.fillText(`${sat.name.split(' ')[0]} ${az}°`, px, py - 9);
+            }
+        });
+    }
+
+    ctx.restore();
+
+    // Wskaźnik przodu telefonu (zawsze w górę)
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 12);
+    ctx.lineTo(cx - 6, cy + 4);
+    ctx.lineTo(cx + 6, cy + 4);
+    ctx.closePath();
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+
+    ctx.restore();
+
+    if (infoBar) {
+        const headingDeg = Math.round(currentHeading);
+        if (!userCoords) {
+            infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Brak pozycji GPS (włącz lokalizację, aby wyznaczyć azymut i elewację).`;
+        } else if (selectedSatId) {
+            const sat = getAllSatellites().find(s => s.id === selectedSatId);
+            if (sat) {
+                const az = calculateAzimuth(userCoords[0], userCoords[1], sat.lon);
+                const el = calculateElevation(userCoords[0], userCoords[1], sat.lon);
+                const diff = ((az - headingDeg + 540) % 360) - 180;
+                const hint = Math.abs(diff) <= 6
+                    ? '✅ Kierunek zgodny z satelitą!'
+                    : (diff > 0 ? `Obróć w prawo o ${Math.round(diff)}°` : `Obróć w lewo o ${Math.round(Math.abs(diff))}°`);
+                infoBar.innerHTML = `<b>${escapeHTML(sat.name)}</b>: azymut <b>${az}°</b> · elewacja <b>${el}°</b> | Telefon: <b>${headingDeg}°</b> (${hint})`;
+            }
+        } else {
+            infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Kliknij <b>WYBIERZ</b> przy satelicie, aby zobaczyć azymut i elewację.`;
+        }
+    }
+}

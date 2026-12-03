@@ -239,12 +239,18 @@ function calcPoE() {
 
 function calcDC() {
     const wireType = document.getElementById('dcWireType').value;
-    const cableLen = parseFloat(document.getElementById('dcCableLen').value) || 0;
-    const wattPerCam = parseFloat(document.getElementById('dcCamWatt').value) || 0;
-    const cams = parseInt(document.getElementById('dcCamCount').value, 10) || 1;
+    const cableLen = Math.max(0, parseFloat(document.getElementById('dcCableLen').value) || 0);
+    const wattPerCam = Math.max(0, parseFloat(document.getElementById('dcCamWatt').value) || 0);
+    const cams = Math.max(1, parseInt(document.getElementById('dcCamCount').value, 10) || 1);
     const alertBox = document.getElementById('dcAlert');
 
-    if (cableLen <= 0 || wattPerCam <= 0) return;
+    if (cableLen <= 0 || wattPerCam <= 0) {
+        document.getElementById('dcRes').innerText = "Napięcie na kamerze: brak danych";
+        document.getElementById('dcDropVolt').innerText = "-";
+        document.getElementById('dcPsuRec').innerText = "-";
+        alertBox.style.display = 'none';
+        return;
+    }
 
     const loopResPerMeter = {
         "0.5":  0.0712,

@@ -12,9 +12,7 @@
 <body>
 
 <header>
-    <div class="header-spacer"></div>
     <h1>DVB-T2 / Naziemna TV</h1>
-    <button id="compass-btn" class="btn-compass" onclick="initCompass()">🧭 Kompas</button>
 </header>
 
 <div class="container">
@@ -32,11 +30,24 @@
             <button type="button" class="btn-reset-offset" onclick="resetOffset()">Reset</button>
         </div>
 
-        <div class="map-wrapper">
+        <div class="map-mode-switch">
+            <button type="button" id="btn-mode-map" class="map-mode-btn active" onclick="setMapViewMode('map')">🗺️ Mapa</button>
+            <button type="button" id="btn-mode-radar" class="map-mode-btn" onclick="setMapViewMode('radar')">🎯 Radar offline</button>
+        </div>
+
+        <div id="map-view-container" class="map-wrapper">
             <div id="map"></div>
             <button type="button" class="btn-recenter" title="Wycentruj na mojej pozycji" onclick="wycentrujMape()">⌖</button>
             <button type="button" class="btn-fullscreen" title="Pełny ekran mapy" onclick="toggleFullscreen()">⛶</button>
         </div>
+
+        <div id="radar-view-container" class="radar-box" style="display: none;">
+            <canvas id="radarCanvas" width="360" height="320"></canvas>
+            <div id="radar-info-bar" class="radar-info-bar">
+                Wybierz nadajnik z listy, aby podświetlić kierunek celowania.
+            </div>
+        </div>
+
 
         <div class="section-box">
             <div class="section-header-row">
@@ -69,6 +80,7 @@
                 </div>
             </div>
 
+            <div id="gps-status-banner"></div>
             <div id="favorite-transmitter-list">
                 <div class="gps-placeholder">⏳ Pobieram pozycję GPS...</div>
             </div>
@@ -116,13 +128,12 @@
                         <td rowspan="2" style="text-align:center;">5/6</td>
                         <td rowspan="2" style="text-align:center;">51 – 74</td>
                         <td rowspan="2" style="text-align:center;">&gt;26</td>
-                        <td style="text-align:center;">&gt;27 (min 23)</td>
+                        <td rowspan="2" style="text-align:center;">&gt;27<br><small>(min 23)</small></td>
                     </tr>
                     <tr>
                         <td class="ch-num">7</td>
                         <td><span class="freq-val">191.5</span><span class="band-badge band-vhf">VHF</span></td>
                         <td style="text-align:center;"><b>V</b></td>
-                        <td style="text-align:center;">31</td>
                     </tr>
                     <tr>
                         <td class="ch-num">21</td>
