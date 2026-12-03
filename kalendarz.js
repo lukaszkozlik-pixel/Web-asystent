@@ -557,7 +557,7 @@ function renderujWizytyDnia(opcje = {}) {
     stickyCalodniowe.innerHTML = "";
     kontener.innerHTML = "";
 
-    tytulDnia.innerHTML = `Wizyty w dniu: <span style="font-size: 1.15rem; color: #e67e22;">${bezpiecznyTekstKalendarza(wybranaData)}</span>`;
+    tytulDnia.innerHTML = `<span style="font-size: 1.15rem; color: #e67e22;">${bezpiecznyTekstKalendarza(wybranaData)}</span>`;
 
     const wizytyDnia = wizyty.filter(w => w.data === wybranaData);
     wizytyDnia.sort((a, b) => (a.godzina || "").localeCompare(b.godzina || ""));
