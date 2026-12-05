@@ -86,3 +86,71 @@ function zastosujGotowyMotyw(nazwaMotywu) {
 function resetujKoloryAplikacji() {
     zastosujGotowyMotyw('domyslny');
 }
+function zwrocUwageNaPrzyciskSyncthing() {
+    const btn = document.getElementById('btn-connect-syncthing')
+        || Array.from(document.querySelectorAll('#backup-actions-container .btn-backup'))
+            .find(b => /syncthing/i.test(b.textContent || ''));
+
+    if (!btn) return;
+
+    btn.classList.remove('syncthing-attention');
+    // Wymuszenie reflow, aby ponowne wywołanie zawsze restartowało animację
+    void btn.offsetWidth;
+    btn.classList.add('syncthing-attention');
+
+    btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    window.clearTimeout(btn._syncthingAttentionTimer);
+    btn._syncthingAttentionTimer = window.setTimeout(() => {
+        btn.classList.remove('syncthing-attention');
+    }, 2700);
+}
+
+async function wymusAktualizacjeApki() {
+    if (!confirm("Sprawdzić i pobrać najnowszą wersję aplikacji? Strona zostanie odświeżona.")) {
+        return;
+    }
+
+    try {
+        if ('serviceWorker' in navigator) {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            for (const reg of registrations) {
+                try {
+                    await reg.update();
+                    if (reg.waiting) {
+                        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                    }
+                } catch (err) {
+                    console.warn("Błąd aktualizacji Service Workera:", err);
+                }
+            }
+        }
+
+        if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(key => caches.delete(key)));
+        }
+    } catch (err) {
+        console.warn("Błąd podczas czyszczenia cache:", err);
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', Date.now().toString());
+    window.location.replace(url.toString());
+}
+
+function zwrocUwageNaPrzyciskAktualizacji() {
+    const btn = document.getElementById('btn-force-update');
+    if (!btn) return;
+
+    btn.classList.remove('syncthing-attention');
+    void btn.offsetWidth;
+    btn.classList.add('syncthing-attention');
+
+    btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    window.clearTimeout(btn._updateAttentionTimer);
+    btn._updateAttentionTimer = window.setTimeout(() => {
+        btn.classList.remove('syncthing-attention');
+    }, 2700);
+}

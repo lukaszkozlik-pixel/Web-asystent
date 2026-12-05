@@ -1,14 +1,22 @@
 let wpisy = JSON.parse(localStorage.getItem('ksiegowosc_wpisy')) || [];
 
 function otworzFormularzWpisu() {
+    
     document.getElementById('edit-index').value = "-1";
     document.getElementById('form-title').innerText = "Nowy wpis";
     document.getElementById('adres').value = "";
     document.getElementById('przychod').value = "0,00";
     document.getElementById('koszt').value = "0,00";
-    document.getElementById('opis').innerHTML = "";
+    wyczyscEdytorOpisu();
     document.getElementById('data').valueAsDate = new Date();
     pokazWidok('widok-formularza');
+}
+
+function wyczyscEdytorOpisu() {
+    const opisEl = document.getElementById('opis');
+    if (opisEl) {
+        opisEl.innerHTML = "";
+    }
 }
 
 function zamknijFormularzWpisu() {
@@ -86,6 +94,34 @@ function formatText(command) {
     przywrocKursorZaWezlem(opisEl, span);
 }
 
+function wyczyscStyleZWezla(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
+
+    ['backgroundColor', 'color', 'padding', 'borderRadius', 'fontWeight', 'fontStyle', 'textDecoration']
+        .forEach(prop => {
+            el.style[prop] = '';
+        });
+
+    if (!el.getAttribute('style') || !el.getAttribute('style').trim()) {
+        el.removeAttribute('style');
+    }
+}
+
+function rozwinWezelDoTekstu(wezel) {
+    if (!wezel || !wezel.parentNode) return null;
+    const parent = wezel.parentNode;
+    const frag = document.createDocumentFragment();
+    let lastInserted = null;
+
+    while (wezel.firstChild) {
+        lastInserted = wezel.firstChild;
+        frag.appendChild(lastInserted);
+    }
+
+    parent.replaceChild(frag, wezel);
+    return lastInserted;
+}
+
 function usunFormatowanie() {
     const opisEl = document.getElementById('opis');
     const selection = window.getSelection();
@@ -106,6 +142,53 @@ function usunFormatowanie() {
         return;
     }
 
+    // 1. Sprawdź, czy zaznaczenie znajduje się wewnątrz elementu ze stylem (np. tło typu Opis / Koszt)
+    const startEl = range.startContainer.nodeType === Node.ELEMENT_NODE
+        ? range.startContainer
+        : range.startContainer.parentElement;
+
+    const styledAncestor = startEl && opisEl.contains(startEl) && startEl !== opisEl
+        ? startEl.closest('span, strong, b, em, i, u')
+        : null;
+
+    if (styledAncestor) {
+        wyczyscStyleZWezla(styledAncestor);
+        if (styledAncestor.tagName === 'SPAN' && !styledAncestor.hasAttributes()) {
+            const lastNode = rozwinWezelDoTekstu(styledAncestor);
+            if (lastNode) {
+                przywrocKursorZaWezlem(opisEl, lastNode);
+                return;
+            }
+        }
+    }
+
+    // 2. Wyczyść style we wszystkich elementach wewnątrz zaznaczonego zakresu
+    const allElements = Array.from(opisEl.querySelectorAll('span, strong, b, em, i, u'));
+    const insideElements = allElements.filter(el => {
+        try {
+            return range.intersectsNode(el);
+        } catch {
+            return false;
+        }
+    });
+
+    let lastCleared = null;
+    insideElements.forEach(el => {
+        wyczyscStyleZWezla(el);
+        if (el.tagName === 'SPAN' && !el.hasAttributes()) {
+            const rozwiniety = rozwinWezelDoTekstu(el);
+            if (rozwiniety) lastCleared = rozwiniety;
+        } else {
+            lastCleared = el;
+        }
+    });
+
+    if (lastCleared) {
+        przywrocKursorZaWezlem(opisEl, lastCleared);
+        return;
+    }
+
+    // 3. Fallback dla czystego tekstu / prostego zakresu
     const textNode = document.createTextNode(selectedText);
     range.deleteContents();
     range.insertNode(textNode);
@@ -216,6 +299,9 @@ async function eksportujWszystkieWpisyDoSyncthing() {
     if (!syncthingDirHandle) {
         alert("⚠️ Najpierw połącz aplikację z folderem Syncthing!\nPrzejdę teraz do zakładki Ustawienia (Opcje) ➡️ Kopia zapasowa i Syncthing.");
         zmienZakladka('ustawienia');
+        if (typeof zwrocUwageNaPrzyciskSyncthing === 'function') {
+        setTimeout(() => zwrocUwageNaPrzyciskSyncthing(), 120);
+    }
         return;
     }
 
@@ -354,3 +440,26 @@ function usunWpis(index) {
         renderujListe();
     }
 }
+
+function czyKwotaJestZerowa(val) {
+    const trimmed = String(val ?? '').trim();
+    if (!trimmed) return true;
+
+    const normalized = trimmed.replace(/\s+/g, '').replace(',', '.');
+    const num = Number(normalized);
+    return Number.isFinite(num) && num === 0;
+}
+
+function inicjalizujCzyszczenieZerowychKwot() {
+    ['przychod', 'koszt'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+
+        el.addEventListener('focus', () => {
+            if (czyKwotaJestZerowa(el.value)) {
+                el.value = '';
+            }
+        });
+    });
+}
+

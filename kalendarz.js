@@ -607,7 +607,7 @@ function renderujWizytyDnia(opcje = {}) {
     const dzisiajStr = pobierzDzisiejszaDateStr();
     const jestDzis = wybranaData === dzisiajStr;
     if (btnToday) {
-        btnToday.disabled = jestDzis;
+        btnToday.style.display = jestDzis ? 'none' : '';
     }
 
     const terazMinuty = terazObj.getHours() * 60 + terazObj.getMinutes();
@@ -723,6 +723,11 @@ function przeniesDoDziennikaZwizyty(index) {
     if (!w) return;
 
     zmienZakladka('dziennik');
+
+    const opisEl = document.getElementById('opis');
+    if (opisEl) {
+        opisEl.innerHTML = "";
+    }
 
     document.getElementById('edit-index').value = "-1";
     document.getElementById('form-title').innerText = "Nowy wpis (z wizyty)";

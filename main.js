@@ -1,5 +1,8 @@
 const metaVersionTag = document.querySelector('meta[name="version"]');
-const APP_VERSION = metaVersionTag ? metaVersionTag.getAttribute('content') : "3.4.1";
+const APP_VERSION = metaVersionTag ? metaVersionTag.getAttribute('content') : "3.x.x";
+
+const buildDateMeta = document.querySelector('meta[name="build-date"]');
+const buildDate = buildDateMeta ? buildDateMeta.getAttribute('content') : "Nieznana";
 
 const ekranyKolejnosc = ['narzedzia', 'kalendarz', 'dziennik', 'notatki', 'ustawienia'];
 let aktualnyEkran = 'narzedzia';
@@ -50,6 +53,14 @@ function escapeNoteHTML(str) {
 function pokazWidok(idWidoku) {
     const docelowy = document.getElementById(idWidoku);
     if (!docelowy) return;
+
+    if (idWidoku === 'widok-formularza') {
+    const editIdx = document.getElementById('edit-index')?.value;
+    const opisEl = document.getElementById('opis');
+    if (editIdx === "-1" && opisEl) {
+        opisEl.innerHTML = "";
+    }
+}
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     docelowy.classList.add('active');
@@ -496,6 +507,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }  
     inicjalizujPrzytrzymanieZakladek();
     uruchomOdswiezanieWskaznikaTeraz();
+    if (typeof inicjalizujCzyszczenieZerowychKwot === 'function') {
+    inicjalizujCzyszczenieZerowychKwot();
+    }
+    informacjeOApce();
 
     const inputTelefon = document.getElementById('visit-client');
     if (inputTelefon) {
@@ -513,6 +528,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
+function informacjeOApce() {
+    const versionEl = document.getElementById('app-version-info');
+    const buildDateEl = document.getElementById('app-build-date');
+    if (versionEl) {
+        versionEl.innerText = APP_VERSION;
+    }
+    if (buildDateEl) {
+        buildDateEl.innerText = buildDate;
+    }
+}
+
+function pokazPowiadomienieONowejWersji(pokaz = true) {
+    const badge = document.getElementById('update-notification');
+    if (!badge) return;
+
+    badge.style.display = pokaz ? 'inline' : 'none';
+    badge.style.cursor = pokaz ? 'pointer' : 'default';
+
+    if (pokaz && !badge.dataset.boundClick) {
+        badge.dataset.boundClick = '1';
+        badge.addEventListener('click', () => {
+            zmienZakladka('ustawienia');
+            if (typeof zwrocUwageNaPrzyciskAktualizacji === 'function') {
+                setTimeout(() => zwrocUwageNaPrzyciskAktualizacji(), 120);
+            }
+        });
+    }
+}
+
+
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
@@ -520,3 +565,4 @@ if ('serviceWorker' in navigator) {
             .catch(err => console.log('Błąd SW:', err));
     });
 }
+

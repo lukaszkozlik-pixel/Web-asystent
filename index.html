@@ -2,8 +2,8 @@
 <html lang="pl">
 <head>
     <title>Web-asystent</title>
-    <meta name="version" content="3.4.5-1">
-    <meta name="build-date" content="2026-11-29">
+    <meta name="version" content="3.4.6">
+    <meta name="build-date" content="2026-12-05">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="manifest.json">
@@ -45,6 +45,8 @@
 
         </div>
     </div>
+
+
 
     <!-- WIDOK 1: KALENDARZ / WIZYTY -->
     <div id="widok-kalendarza" class="view active">
@@ -115,7 +117,7 @@
         <div class="card">
             <h3>💾 Kopia zapasowa i Syncthing</h3>
             <div class="backup-actions open" id="backup-actions-container">
-                <button type="button" class="btn-backup" onclick="podlaczFolderSyncthing()">🔗 Połącz z folderem Syncthing</button>
+                <button type="button" id="btn-connect-syncthing" class="btn-backup" onclick="podlaczFolderSyncthing()">🔗 Połącz z folderem Syncthing</button>
                 <button type="button" class="btn-backup" onclick="zapiszKopieBazy()">💾 Pobierz kopię zapasową (JSON)</button>
                 <button type="button" class="btn-restore" onclick="triggerRestore()">📂 Przywróć dane z pliku</button>
                 <button type="button" class="btn-ics" onclick="triggerICSImport()">📥 Importuj wizyty z pliku (.ics)</button>
@@ -158,6 +160,14 @@
             <button type="button" class="btn-secondary" onclick="resetujKoloryAplikacji()">↺ Przywróć domyślne kolory</button>
         </div>
 
+        <div class="card">
+            <h3>ℹ️ Informacje o aplikacji</h3>
+            <p>Wersja: <span id="app-version-info"></span></p>
+            <p>Data kompilacji: <span id="app-build-date"></span></p>
+            <p>Autor: Łukasz Koźlik</p>
+            
+            <button type="button" id="btn-force-update" class="btn-backup" onclick="wymusAktualizacjeApki()">🔄 Wymuś aktualizację aplikacji</button>
+        </div>    
 
     </div>
 
@@ -223,7 +233,6 @@
             <button type="button" class="btn-clear-format" onmousedown="event.preventDefault()" onclick="usunFormatowanie()">❌</button>
         </div>
 
-        <label>Typ:</label>
         <div class="types-bar">
             <button type="button" class="btn-type btn-karta" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#e74c3c', 'white')">Karta/Blik</button>
             <button type="button" class="btn-type btn-koszt" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#ffaa00', 'black')">koszt</button>
@@ -280,6 +289,9 @@
     <!-- Stopka -->
     <footer style="text-align: center; margin-top: 20px; margin-bottom: 10px; color: #888; font-size: 0.8rem;">
         Web-asystent <span id="app-version"></span>
+        <!--informacja o nowej wersji-->
+        <span id="update-notification" style="display: none; color: #e74c3c; font-weight: bold;">Nowa wersja dostępna!</span>
+
     </footer>
 
     <script src="kalendarz.js"></script>

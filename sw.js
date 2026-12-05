@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Web-asystent-v3.4.5-1';
+const CACHE_NAME = 'Web-asystent-v3.4.6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -45,6 +45,21 @@ self.addEventListener('activate', (event) => {
     })
   );
   self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
+
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+
+  if (event.data.type === 'CLEAR_ALL_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .then(() => self.clients.claim())
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {

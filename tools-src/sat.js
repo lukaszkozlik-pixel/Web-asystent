@@ -253,17 +253,14 @@ function initMap() {
 function setupCompass() {
     if (!window.DeviceOrientationEvent) return;
 
-    window.addEventListener('deviceorientationabsolute', e => {
-        if (typeof e.alpha === 'number' && !Number.isNaN(e.alpha)) {
-            uzywaAbsoluteCompass = true;
-            handleOrientation(e);
-        }
-    }, true);
-
-    window.addEventListener('deviceorientation', e => {
-        if (uzywaAbsoluteCompass) return;
+    const onOrientation = e => {
         handleOrientation(e);
-    }, true);
+    };
+
+    if ('ondeviceorientationabsolute' in window) {
+        window.addEventListener('deviceorientationabsolute', onOrientation, true);
+    }
+    window.addEventListener('deviceorientation', onOrientation, true);
 }
 
 function zmienOffset(val) {
@@ -281,9 +278,14 @@ function resetOffset() {
 }
 
 function handleOrientation(e) {
-    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) return;
+    const rawHeading = pobierzKursZdarzenia(e);
+    if (rawHeading === null) return;
 
-    let heading = (360 - e.alpha + compassOffset + 360) % 360;
+    const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
+        ? screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+    let heading = (rawHeading + screenAngle + compassOffset + 360) % 360;
 
     let diff = heading - currentHeading;
     if (diff > 180) diff -= 360;
@@ -296,7 +298,13 @@ function handleOrientation(e) {
     if (arrow) {
         arrow.style.transform = `rotate(${currentHeading}deg)`;
     }
-    if (satViewMode === 'radar') renderSatRadar();
+
+    if (typeof mapViewMode !== 'undefined' && mapViewMode === 'radar' && typeof renderRadar === 'function') {
+        renderRadar();
+    }
+    if (typeof satViewMode !== 'undefined' && satViewMode === 'radar' && typeof renderSatRadar === 'function') {
+        renderSatRadar();
+    }
 }
 
 function wycentrujMape() {
@@ -514,9 +522,15 @@ function rysujLinieKierunku(sat, az, el, wycentruj = true) {
 
 function calculateAzimuth(lat, lon, satLon) {
     const phi = lat * Math.PI / 180;
-    const dL = (lon - satLon) * Math.PI / 180;
-    const az = Math.PI + Math.atan2(Math.tan(dL), Math.sin(phi));
-    return Math.round((az * 180 / Math.PI) % 360);
+    const dLon = (satLon - lon) * Math.PI / 180;
+
+    // Kąt azymutu liczymy od północy (0°) zgodnie z ruchem wskazówek zegara:
+    // dla satelity na orbicie równikowej (lat_sat = 0):
+    const y = Math.sin(dLon);
+    const x = -Math.sin(phi) * Math.cos(dLon);
+    const azRad = Math.atan2(y, x);
+
+    return Math.round(((azRad * 180 / Math.PI) + 360) % 360);
 }
 
 function calculateElevation(lat, lon, satLon) {
@@ -794,4 +808,20 @@ function renderSatRadar() {
             infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Kliknij <b>WYBIERZ</b> przy satelicie, aby zobaczyć azymut i elewację.`;
         }
     }
+}
+function pobierzKursZdarzenia(e) {
+    if (!e) return null;
+
+    // iOS Safari / WebKit – zwraca bezpośrednio azymut względem północy (0..360, zgodnie z ruchem wskazówek zegara)
+    if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading) && e.webkitCompassHeading >= 0) {
+        return e.webkitCompassHeading % 360;
+    }
+
+    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) {
+        return null;
+    }
+
+    // Standard W3C: alpha rośnie przeciwnie do ruchu wskazówek zegara od północy
+    // Jeśli e.absolute === false i nie ma webkitCompassHeading, na części urządzeń alpha jest względne
+    return (360 - e.alpha + 360) % 360;
 }

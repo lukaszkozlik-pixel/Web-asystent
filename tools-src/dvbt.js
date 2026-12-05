@@ -266,17 +266,14 @@ function initMap(lat, lon) {
 function setupCompass() {
     if (!window.DeviceOrientationEvent) return;
 
-    window.addEventListener('deviceorientationabsolute', e => {
-        if (e.alpha !== null && e.alpha !== undefined) {
-            uzywaAbsoluteCompass = true;
-            handleOrientation(e);
-        }
-    }, true);
-
-    window.addEventListener('deviceorientation', e => {
-        if (uzywaAbsoluteCompass) return;
+    const onOrientation = e => {
         handleOrientation(e);
-    }, true);
+    };
+
+    if ('ondeviceorientationabsolute' in window) {
+        window.addEventListener('deviceorientationabsolute', onOrientation, true);
+    }
+    window.addEventListener('deviceorientation', onOrientation, true);
 }
 
 function zmienOffset(val) {
@@ -294,9 +291,14 @@ function resetOffset() {
 }
 
 function handleOrientation(e) {
-    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) return;
+    const rawHeading = pobierzKursZdarzenia(e);
+    if (rawHeading === null) return;
 
-    let heading = (360 - e.alpha + compassOffset + 360) % 360;
+    const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
+        ? screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+    let heading = (rawHeading + screenAngle + compassOffset + 360) % 360;
 
     let diff = heading - currentHeading;
     if (diff > 180) diff -= 360;
@@ -309,7 +311,13 @@ function handleOrientation(e) {
     if (arrow) {
         arrow.style.transform = `rotate(${currentHeading}deg)`;
     }
-    if (mapViewMode === 'radar') renderRadar();
+
+    if (typeof mapViewMode !== 'undefined' && mapViewMode === 'radar' && typeof renderRadar === 'function') {
+        renderRadar();
+    }
+    if (typeof satViewMode !== 'undefined' && satViewMode === 'radar' && typeof renderSatRadar === 'function') {
+        renderSatRadar();
+    }
 }
 
 function wycentrujMape() {
@@ -831,4 +839,21 @@ function renderRadar() {
             infoBar.innerHTML = `Kierunek telefonu: <b>${headingDeg}°</b> · Kliknij nadajnik poniżej, aby wyznaczyć kąt celowania.`;
         }
     }
+}
+
+function pobierzKursZdarzenia(e) {
+    if (!e) return null;
+
+    // iOS Safari / WebKit – zwraca bezpośrednio azymut względem północy (0..360, zgodnie z ruchem wskazówek zegara)
+    if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading) && e.webkitCompassHeading >= 0) {
+        return e.webkitCompassHeading % 360;
+    }
+
+    if (typeof e.alpha !== 'number' || Number.isNaN(e.alpha)) {
+        return null;
+    }
+
+    // Standard W3C: alpha rośnie przeciwnie do ruchu wskazówek zegara od północy
+    // Jeśli e.absolute === false i nie ma webkitCompassHeading, na części urządzeń alpha jest względne
+    return (360 - e.alpha + 360) % 360;
 }
