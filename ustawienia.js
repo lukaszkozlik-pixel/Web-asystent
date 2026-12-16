@@ -1,4 +1,4 @@
-const USTAWIENIA_KOLOROW_KEY = 'web_asystent_kolory';
+const USTAWIENIA_KOLOROW_KEY = 'sat_asystent_kolory';
 
 const DOMYSLNE_KOLORY = {
     primary: '#e67e22',

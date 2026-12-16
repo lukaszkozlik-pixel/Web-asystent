@@ -1,11 +1,9 @@
-const CACHE_NAME = 'Web-asystent-v3.4.6';
+const CACHE_NAME = 'Sat-asystent-v3.5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './manifest.json',
-  './kalendarz.js',
-  './dziennik.js',
   './notatki.js',
   './main.js',
   './ustawienia.js',

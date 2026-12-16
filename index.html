@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <title>Web-asystent</title>
-    <meta name="version" content="3.4.6">
+    <title>Sat-asystent</title>
+    <meta name="version" content="3.5">
     <meta name="build-date" content="2026-12-05">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,15 +13,13 @@
 
     <!-- Górny pasek nawigacji z zakładkami -->
     <div id="glowne-menu-zakladek" class="top-nav">
-        <button id="tab-narzedzia" onclick="zmienZakladka('narzedzia')">🧰 Narzędzia</button>
-        <button id="tab-kalendarz" class="active-tab" onclick="zmienZakladka('kalendarz')">📅 Kalendarz</button>
-        <button id="tab-dziennik" onclick="zmienZakladka('dziennik')">📋 Dziennik</button>
+        <button id="tab-narzedzia" class="active-tab" onclick="zmienZakladka('narzedzia')">🧰 Narzędzia</button>
         <button id="tab-notatki" onclick="zmienZakladka('notatki')">📝 Notatki</button>
         <button id="tab-ustawienia" onclick="zmienZakladka('ustawienia')">⚙️ Opcje</button>
     </div>
 
     <!-- WIDOK 0: KAFLE NARZĘDZI TECHNICZNYCH -->
-    <div id="widok-narzedzia" class="view">
+    <div id="widok-narzedzia" class="view active">
         <div class="tile-grid">
             <div class="tile" onclick="location.href='tools-src/dvbt.html'">
                 <span class="icon">🗼</span>
@@ -46,63 +44,7 @@
         </div>
     </div>
 
-
-
-    <!-- WIDOK 1: KALENDARZ / WIZYTY -->
-    <div id="widok-kalendarza" class="view active">
-        <div class="card" style="padding: 10px;">
-            <div class="cal-header-nav">
-                <button id="cal-btn-prev" onclick="zmienMiesiac(-1)" style="display:none;">❮</button>
-                <h3 id="cal-month-title" style="margin: 0; font-size: 1rem; flex: 1; text-align: center;">Miesiąc Roku</h3>
-                <button id="cal-btn-next" onclick="zmienMiesiac(1)" style="display:none;">❯</button>
-            </div>
-            <div class="cal-grid" id="calendar-grid"></div>
-            <button class="btn-toggle-cal" id="btn-toggle-cal" onclick="toggleKalendarzTryb()">▼ Rozwiń pełny miesiąc</button>
-        </div>
-
-        <div class="card day-schedule-card">
-            <div class="day-top-bar">
-                <h3 id="selected-day-title" style="margin: 0; font-size: 1rem; font-weight: bold;"></h3>
-                <div class="day-top-actions">
-                    <button type="button" id="btn-go-today" class="btn-today-jump" onclick="przejdzDoDzisiaj()" title="Wróć do dzisiaj">📅 Dziś</button>
-                    <button type="button" id="btn-toggle-search" class="btn-search-toggle" onclick="przelaczWyszukiwarke()" title="Szukaj w wizytach i notatkach">🔍</button>
-                    <button type="button" class="btn-visit-accent" style="padding: 8px 12px;" onclick="otworzFormularzWizytyDlaWybranegoDnia()">＋ Dodaj</button>
-                </div>
-            </div>
-
-            <!-- Ukrywana pod lupką wyszukiwarka wizyt i notatek -->
-            <div id="day-search-drawer" class="day-search-drawer" style="display: none;">
-                <div class="search-input-wrap">
-                    <input type="search" id="global-search-input" class="search-input"
-                           placeholder="Szukaj w wizytach i notatkach (adres, tel, treść)..."
-                           oninput="wykonajWyszukiwanie(this.value)">
-                    <button type="button" class="search-clear-btn"
-                            onclick="wyczyscIZamknijWyszukiwarke()" title="Wyczyść i zamknij">✕</button>
-                </div>
-                <div id="global-search-results" class="search-results-panel" style="display: none;"></div>
-            </div>
-
-            <!-- Nieruchomy pasek wizyt całodniowych na samej górze widoku dnia -->
-            <div id="wizyty-calodniowe-sticky" class="allday-sticky-zone"></div>
-
-            <!-- Przewijany obszar godzin 07:00 - 19:00 (oraz ewentualne wcześniejsze/późniejsze) -->
-            <div id="lista-wizyt-dnia" class="day-timeline-scroll"></div>
-
-        </div>
-    </div>
-
-    <!-- WIDOK 2: DZIENNIK PRAC -->
-    <div id="widok-dziennika" class="view">
-        <button class="btn-add-main btn-journal-add" onclick="otworzFormularzWpisu()">＋ Dodaj nowy wpis</button>
-        <button class="btn-secondary btn-journal-export" onclick="eksportujWszystkieWpisyDoSyncthing()">📂 Eksportuj wszystkie</button>
-
-        <div class="card">
-            <h3>Lista zdarzeń</h3>
-            <div id="lista-zdarzen"></div>
-        </div>
-    </div>
-
-    <!-- WIDOK 3: NOTATKI -->
+    <!-- WIDOK 1: NOTATKI -->
     <div id="widok-notatek" class="view">
         <button class="btn-add-main btn-note-accent" onclick="otworzFormularzNotatki()">＋ Dodaj nową notatkę</button>
         <div class="card">
@@ -111,7 +53,7 @@
         </div>
     </div>
 
-    <!-- WIDOK 4: USTAWIENIA -->
+    <!-- WIDOK 2: USTAWIENIA -->
     <div id="widok-ustawien" class="view">
 
         <div class="card">
@@ -120,9 +62,7 @@
                 <button type="button" id="btn-connect-syncthing" class="btn-backup" onclick="podlaczFolderSyncthing()">🔗 Połącz z folderem Syncthing</button>
                 <button type="button" class="btn-backup" onclick="zapiszKopieBazy()">💾 Pobierz kopię zapasową (JSON)</button>
                 <button type="button" class="btn-restore" onclick="triggerRestore()">📂 Przywróć dane z pliku</button>
-                <button type="button" class="btn-ics" onclick="triggerICSImport()">📥 Importuj wizyty z pliku (.ics)</button>
                 <input type="file" id="restore-file-input" style="display: none;" accept=".json" onchange="przywracajBaze(event)">
-                <input type="file" id="ics-file-input" style="display: none;" accept=".ics,text/calendar" onchange="importujZPlikuICS(event)">
             </div>
         </div>
 
@@ -138,7 +78,7 @@
             </div>
 
             <div class="color-picker-row">
-                <label for="color-primary">Kolor główny (wizyty / akcent):</label>
+                <label for="color-primary">Kolor główny (akcent):</label>
                 <input type="color" id="color-primary" value="#e67e22" oninput="podgladKolorowZFormularza()">
             </div>
 
@@ -148,7 +88,7 @@
             </div>
 
             <div class="color-picker-row">
-                <label for="color-nav">Aktywna zakładka i nagłówki dni:</label>
+                <label for="color-nav">Aktywna zakładka i nagłówki:</label>
                 <input type="color" id="color-nav" value="#34495e" oninput="podgladKolorowZFormularza()">
             </div>
 
@@ -165,88 +105,10 @@
             <p>Wersja: <span id="app-version-info"></span></p>
             <p>Data kompilacji: <span id="app-build-date"></span></p>
             <p>Autor: Łukasz Koźlik</p>
-            
+
             <button type="button" id="btn-force-update" class="btn-backup" onclick="wymusAktualizacjeApki()">🔄 Wymuś aktualizację aplikacji</button>
-        </div>    
-
-    </div>
-
-    <!-- FORMULARZ WIZYTY -->
-    <div id="widok-formularza-wizyty" class="view card">
-        <h2 id="visit-form-title">Nowa wizyta</h2>
-        <input type="hidden" id="edit-visit-index" value="-1">
-
-        <label>Typ wpisu:</label>
-        <select id="visit-type">
-            <option value="sluzbowy">Służbowy</option>
-            <option value="prywatny">Prywatny</option>
-        </select>
-
-        <label>Data wizyty:</label>
-        <input type="date" id="visit-date">
-
-        <div style="margin-top: 10px; display: flex; align-items: center; gap: 8px;">
-            <input type="checkbox" id="visit-all-day" style="width: 20px; height: 20px;" onchange="toggleCałyDzień()">
-            <label for="visit-all-day" style="margin: 0; cursor: pointer;">Cały dzień</label>
         </div>
 
-        <div id="container-godzina">
-            <label>Godzina:</label>
-            <input type="time" id="visit-time">
-        </div>
-
-        <label>Telefon:</label>
-        <input type="text" id="visit-client" placeholder="Numer telefonu lub imię...">
-
-        <label>Adres:</label>
-        <input type="text" id="visit-address" placeholder="Adres spotkania...">
-
-        <label>Opis / Zakres prac:</label>
-        <textarea id="visit-desc" rows="4" placeholder="Szczegóły wizyty..."></textarea>
-
-        <button class="btn-primary btn-visit-accent" onclick="zapiszWizyte()">Zapisz wizytę</button>
-        <button class="btn-secondary" onclick="zamknijFormularzWizyty()">Anuluj</button>
-    </div>
-
-    <!-- FORMULARZ WPISU KSIĘGOWEGO -->
-    <div id="widok-formularza" class="view card">
-        <h2 id="form-title">Nowy wpis</h2>
-        <input type="hidden" id="edit-index" value="-1">
-
-        <label>Data wpisu:</label>
-        <input type="date" id="data">
-
-        <label>Adres:</label>
-        <input type="text" id="adres">
-
-        <label>Przychód:</label>
-        <input type="text" id="przychod" value="0,00" inputmode="decimal" placeholder="0,00">
-
-        <label>Koszt:</label>
-        <input type="text" id="koszt" value="0,00" inputmode="decimal" placeholder="0,00">
-
-        <label>Formatowanie:</label>
-        <div class="toolbar">
-            <button type="button" onmousedown="event.preventDefault()" onclick="formatText('bold')">B</button>
-            <button type="button" onmousedown="event.preventDefault()" onclick="formatText('italic')">I</button>
-            <button type="button" onmousedown="event.preventDefault()" onclick="formatText('underline')">U</button>
-            <button type="button" class="btn-clear-format" onmousedown="event.preventDefault()" onclick="usunFormatowanie()">❌</button>
-        </div>
-
-        <div class="types-bar">
-            <button type="button" class="btn-type btn-karta" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#e74c3c', 'white')">Karta/Blik</button>
-            <button type="button" class="btn-type btn-koszt" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#ffaa00', 'black')">koszt</button>
-            <button type="button" class="btn-type btn-przychod" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#ffff00', 'black')">przychód</button>
-            <button type="button" class="btn-type btn-sklep" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#55ffff', 'black')">Sklep</button>
-            <button type="button" class="btn-type btn-opis" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#dddcd8', 'black')">Opis</button>
-            <button type="button" class="btn-type btn-zus" onmousedown="event.preventDefault()" onclick="zastosujSchemat('#ffaaff', 'white')">ZUS</button>
-        </div>
-
-        <label>Opis:</label>
-        <div id="opis" contenteditable="true"></div>
-
-        <button class="btn-primary" onclick="zapiszWpis()">Zapisz wpis</button>
-        <button class="btn-secondary" onclick="zamknijFormularzWpisu()">Anuluj</button>
     </div>
 
     <!-- FORMULARZ NOTATKI -->
@@ -288,14 +150,12 @@
 
     <!-- Stopka -->
     <footer style="text-align: center; margin-top: 20px; margin-bottom: 10px; color: #888; font-size: 0.8rem;">
-        Web-asystent <span id="app-version"></span>
+        Sat-asystent <span id="app-version"></span>
         <!--informacja o nowej wersji-->
         <span id="update-notification" style="display: none; color: #e74c3c; font-weight: bold;">Nowa wersja dostępna!</span>
 
     </footer>
 
-    <script src="kalendarz.js"></script>
-    <script src="dziennik.js"></script>
     <script src="notatki.js"></script>
     <script src="ustawienia.js"></script>
     <script src="main.js"></script>

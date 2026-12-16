@@ -4,7 +4,7 @@ const APP_VERSION = metaVersionTag ? metaVersionTag.getAttribute('content') : "3
 const buildDateMeta = document.querySelector('meta[name="build-date"]');
 const buildDate = buildDateMeta ? buildDateMeta.getAttribute('content') : "Nieznana";
 
-const ekranyKolejnosc = ['narzedzia', 'kalendarz', 'dziennik', 'notatki', 'ustawienia'];
+const ekranyKolejnosc = ['narzedzia', 'notatki', 'ustawienia'];
 let aktualnyEkran = 'narzedzia';
 let wyszukiwarkaOtwarta = false;
 let syncthingDirHandle = null;
@@ -54,19 +54,11 @@ function pokazWidok(idWidoku) {
     const docelowy = document.getElementById(idWidoku);
     if (!docelowy) return;
 
-    if (idWidoku === 'widok-formularza') {
-    const editIdx = document.getElementById('edit-index')?.value;
-    const opisEl = document.getElementById('opis');
-    if (editIdx === "-1" && opisEl) {
-        opisEl.innerHTML = "";
-    }
-}
-
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     docelowy.classList.add('active');
 
     const menu = document.getElementById('glowne-menu-zakladek');
-    const formularze = ['widok-formularza-wizyty', 'widok-formularza', 'widok-formularza-notatki'];
+    const formularze = ['widok-formularza-notatki'];
 
     if (menu) {
         menu.style.display = formularze.includes(idWidoku) ? 'none' : 'flex';
@@ -89,12 +81,6 @@ function zmienZakladka(ekran) {
 
     if (ekran === 'narzedzia') {
         pokazWidok('widok-narzedzia');
-    } else if (ekran === 'kalendarz') {
-        pokazWidok('widok-kalendarza');
-        generujKalendarz();
-        renderujWizytyDnia({ przewinDoTeraz: true });
-    } else if (ekran === 'dziennik') {
-        pokazWidok('widok-dziennika');
     } else if (ekran === 'notatki') {
         pokazWidok('widok-notatek');
     } else if (ekran === 'ustawienia') {
@@ -139,8 +125,7 @@ function inicjalizujPrzytrzymanieZakladek() {
     });
 }
 
-
-// --- WYSZUKIWARKA WIZYT I NOTATEK ---
+// --- WYSZUKIWARKA NOTATEK ---
 function przelaczWyszukiwarke() {
     wyszukiwarkaOtwarta = !wyszukiwarkaOtwarta;
     const drawer = document.getElementById('day-search-drawer');
@@ -186,21 +171,6 @@ function wykonajWyszukiwanie(frazaRaw) {
         return;
     }
 
-    const cyfryFraza = fraza.replace(/\D+/g, '');
-
-    const dopasowaneWizyty = wizyty
-        .map((w, index) => ({ w, index }))
-        .filter(({ w }) => {
-            const polaczony = normalizujTekstSzukania(
-                `${w.data || ''} ${w.godzina || ''} ${w.klient || ''} ${w.adres || ''} ${w.opis || ''} ${w.calyDzien ? 'caly dzien' : ''}`
-            );
-            const telCyfry = String(w.klient || '').replace(/\D+/g, '');
-            const trafienieTekstu = polaczony.includes(fraza);
-            const trafienieTel = cyfryFraza.length >= 3 && telCyfry.includes(cyfryFraza);
-            return trafienieTekstu || trafienieTel;
-        })
-        .slice(0, 8);
-
     const dopasowaneNotatki = notatki
         .map((n, index) => ({ n, index }))
         .filter(({ n }) => {
@@ -213,42 +183,22 @@ function wykonajWyszukiwanie(frazaRaw) {
 
     panel.style.display = 'flex';
 
-    if (dopasowaneWizyty.length === 0 && dopasowaneNotatki.length === 0) {
-        panel.innerHTML = `<div class="search-empty">Brak wyników w wizytach i notatkach.</div>`;
+    if (dopasowaneNotatki.length === 0) {
+        panel.innerHTML = `<div class="search-empty">Brak wyników w notatkach.</div>`;
         return;
     }
 
-    let html = "";
-
-    if (dopasowaneWizyty.length > 0) {
-        html += `<div class="search-section-label">📅 Wizyty (${dopasowaneWizyty.length})</div>`;
-        dopasowaneWizyty.forEach(({ w, index }) => {
-            const czas = w.calyDzien ? 'Cały dzień' : (w.godzina || '--:--');
-            const naglowek = `${escapeNoteHTML(w.data || '')} · ${escapeNoteHTML(czas)} · ${escapeNoteHTML(w.adres || 'Brak adresu')}`;
-            const podtytul = [w.klient, w.opis].filter(Boolean).join(' · ');
-
-            html += `
-                <button type="button" class="search-result-item" onclick="przejdzDoWynikuWizyty(${index})">
-                    <div class="search-result-title">${naglowek}</div>
-                    ${podtytul ? `<div class="search-result-snippet">${escapeNoteHTML(podtytul)}</div>` : ''}
-                </button>
-            `;
-        });
-    }
-
-    if (dopasowaneNotatki.length > 0) {
-        html += `<div class="search-section-label">📝 Notatki (${dopasowaneNotatki.length})</div>`;
-        dopasowaneNotatki.forEach(({ n }) => {
-            const fotoBadge = n.liczbaZdjec > 0 ? ` · 📷 ${n.liczbaZdjec}` : '';
-            html += `
-                <button type="button" class="search-result-item note-hit" onclick="przejdzDoWynikuNotatki(${n.id})">
-                    <div class="search-result-title">${escapeNoteHTML(n.tytul || 'Bez tytułu')}</div>
-                    <div class="search-result-meta">${escapeNoteHTML(n.data || '')}${fotoBadge}</div>
-                    ${n.tresc ? `<div class="search-result-snippet">${escapeNoteHTML(n.tresc)}</div>` : ''}
-                </button>
-            `;
-        });
-    }
+    let html = `<div class="search-section-label">📝 Notatki (${dopasowaneNotatki.length})</div>`;
+    dopasowaneNotatki.forEach(({ n }) => {
+        const fotoBadge = n.liczbaZdjec > 0 ? ` · 📷 ${n.liczbaZdjec}` : '';
+        html += `
+            <button type="button" class="search-result-item note-hit" onclick="przejdzDoWynikuNotatki(${n.id})">
+                <div class="search-result-title">${escapeNoteHTML(n.tytul || 'Bez tytułu')}</div>
+                <div class="search-result-meta">${escapeNoteHTML(n.data || '')}${fotoBadge}</div>
+                ${n.tresc ? `<div class="search-result-snippet">${escapeNoteHTML(n.tresc)}</div>` : ''}
+            </button>
+        `;
+    });
 
     panel.innerHTML = html;
 }
@@ -261,29 +211,7 @@ function wyczyscWyszukiwanie() {
         panel.style.display = 'none';
         panel.innerHTML = "";
     }
-    podswietlonyWizytaIndex = null;
     podswietlonaNotatkaId = null;
-}
-
-function przejdzDoWynikuWizyty(globalIndex) {
-    const w = wizyty[globalIndex];
-    if (!w) return;
-
-    if (w.data) {
-        wybranaData = w.data;
-        const czesci = w.data.split('-');
-        if (czesci.length === 3) {
-            aktRok = parseInt(czesci[0], 10);
-            aktMiesiac = parseInt(czesci[1], 10) - 1;
-        }
-    }
-
-    rozwinietyWizytaIndex = globalIndex;
-    podswietlonyWizytaIndex = globalIndex;
-
-    zmienZakladka('kalendarz');
-    generujKalendarz();
-    renderujWizytyDnia({ przewinDoTeraz: false, docelowyWizytaIndex: globalIndex });
 }
 
 function przejdzDoWynikuNotatki(noteId) {
@@ -326,8 +254,6 @@ async function zbudujPelnaBazeDoKopi() {
     return {
         wersja: APP_VERSION,
         dataUtworzenia: new Date().toISOString(),
-        wizyty: wizyty,
-        wpisy: wpisy,
         notatki: notatki,
         notatkiZdjecia: zserializowaneZdjecia,
         wlasneAccSat: JSON.parse(localStorage.getItem('wlasne_acc_sat')) || [],
@@ -376,7 +302,7 @@ async function przywracajBaze(event) {
         const tekst = await file.text();
         const zawartosc = JSON.parse(tekst);
 
-        if (!zawartosc.wizyty || !zawartosc.wpisy || !zawartosc.notatki) {
+        if (!Array.isArray(zawartosc.notatki)) {
             alert("Wybrany plik nie ma poprawnej struktury danych!");
             event.target.value = "";
             return;
@@ -384,13 +310,7 @@ async function przywracajBaze(event) {
 
         const liczbaZdjec = Array.isArray(zawartosc.notatkiZdjecia) ? zawartosc.notatkiZdjecia.length : 0;
 
-        if (confirm(`Czy na pewno chcesz przywrócić dane z pliku?\nZnaleziono:\n- Wizyt: ${zawartosc.wizyty.length}\n- Wpisów dziennika: ${zawartosc.wpisy.length}\n- Notatek: ${zawartosc.notatki.length}\n- Zdjęć w notatkach: ${liczbaZdjec}\n\nAktualne dane na urządzeniu zostaną nadpisane!`)) {
-            wizyty = zawartosc.wizyty;
-            wpisy = zawartosc.wpisy;
-
-            localStorage.setItem('ksiegowosc_wizyty', JSON.stringify(wizyty));
-            localStorage.setItem('ksiegowosc_wpisy', JSON.stringify(wpisy));
-
+        if (confirm(`Czy na pewno chcesz przywrócić dane z pliku?\nZnaleziono:\n- Notatek: ${zawartosc.notatki.length}\n- Zdjęć w notatkach: ${liczbaZdjec}\n\nAktualne dane na urządzeniu zostaną nadpisane!`)) {
             const kluczeNarzedzi = [
                 'wlasneAccSat',
                 'wlasneAccDvbt',
@@ -421,9 +341,6 @@ async function przywracajBaze(event) {
             await przywrocNotatkiIZdjeciaDoDB(zawartosc.notatki, zawartosc.notatkiZdjecia || []);
             await zaladujNotatkiZIndexedDB();
 
-            generujKalendarz();
-            renderujWizytyDnia({ przewinDoTeraz: true });
-            renderujListe();
             renderujNotatki();
 
             alert("Dane oraz zdjęcia zostały pomyślnie przywrócone!");
@@ -487,45 +404,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         inicjalizujUstawieniaKolorow();
     }
 
-    const dzisiajStr = pobierzDzisiejszaDateStr();
-    wybranaData = dzisiajStr;
-    aktRok = new Date().getFullYear();
-    aktMiesiac = new Date().getMonth();
-
-    const domyslnyModul = localStorage.getItem('web_asystent_domyslny_modul') || 'narzedzia';
+    const zapisanyModul = localStorage.getItem('web_asystent_domyslny_modul') || 'narzedzia';
+    const domyslnyModul = ekranyKolejnosc.includes(zapisanyModul) ? zapisanyModul : 'narzedzia';
     zmienZakladka(domyslnyModul);
 
     await initNotatkiDB();
     await zaladujNotatkiZIndexedDB();
 
-    generujKalendarz();
-    renderujWizytyDnia({ przewinDoTeraz: true });
-    renderujListe();
     renderujNotatki();
-    if (typeof inicjalizujGestyKalendarza === 'function') {
-        inicjalizujGestyKalendarza();
-    }  
     inicjalizujPrzytrzymanieZakladek();
-    uruchomOdswiezanieWskaznikaTeraz();
-    if (typeof inicjalizujCzyszczenieZerowychKwot === 'function') {
-    inicjalizujCzyszczenieZerowychKwot();
-    }
     informacjeOApce();
-
-    const inputTelefon = document.getElementById('visit-client');
-    if (inputTelefon) {
-        inputTelefon.addEventListener('focus', () => {
-            if (inputTelefon.value === "Brak numeru") {
-                inputTelefon.value = "";
-            }
-        });
-
-        inputTelefon.addEventListener('blur', () => {
-            if (inputTelefon.value.trim() === "") {
-                inputTelefon.value = "Brak numeru";
-            }
-        });
-    }
 });
 
 function informacjeOApce() {
@@ -557,7 +445,6 @@ function pokazPowiadomienieONowejWersji(pokaz = true) {
     }
 }
 
-
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
@@ -565,4 +452,3 @@ if ('serviceWorker' in navigator) {
             .catch(err => console.log('Błąd SW:', err));
     });
 }
-
