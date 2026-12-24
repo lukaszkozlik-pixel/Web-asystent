@@ -180,7 +180,8 @@ function filterFreqTable() {
 /* --- MAPA, GPS I KOMPAS (ANDROID) --- */
 function initMap(lat, lon) {
     if (typeof L === 'undefined') {
-        setMapViewMode('radar')
+        setMapViewMode('radar');
+        startGPS();
         return;
     }
 
@@ -210,13 +211,17 @@ function initMap(lat, lon) {
         "Mapa": streetMap
     }, null, { position: 'topright' }).addTo(map);
 
+    startGPS();
+}
+
+function startGPS() {
     if (navigator.geolocation) {
         ustawStatusGPS(`<div class="gps-placeholder" style="padding: 8px;">⏳ Pobieram pozycję GPS...</div>`);
         navigator.geolocation.watchPosition(pos => {
             userCoords = [pos.coords.latitude, pos.coords.longitude];
             ustawStatusGPS("");
 
-            if (!userMarker) {
+            if (map && !userMarker) {
                 map.setView(userCoords, 16);
                 userMarker = L.circleMarker(userCoords, {
                     color: '#ffffff',
@@ -233,7 +238,7 @@ function initMap(lat, lon) {
                     iconAnchor: [1.5, 50]
                 });
                 headingMarker = L.marker(userCoords, { icon: headingIcon }).addTo(map);
-            } else {
+            } else if (map) {
                 userMarker.setLatLng(userCoords);
                 headingMarker.setLatLng(userCoords);
             }
@@ -277,22 +282,29 @@ function setupCompass() {
 }
 
 function zmienOffset(val) {
-    compassOffset = parseInt(val, 10) || 0;
+    const nowy = parseInt(val, 10) || 0;
+    const roznica = nowy - compassOffset;
+    compassOffset = nowy;
+    currentHeading = ((currentHeading + roznica) % 360 + 360) % 360;
     document.getElementById('offset-val').innerText = compassOffset;
     localStorage.setItem('compass_offset', compassOffset);
+    odswiezKompas();
 }
 
 function resetOffset() {
-    compassOffset = 0;
     const range = document.getElementById('offsetRange');
     if (range) range.value = 0;
-    document.getElementById('offset-val').innerText = '0';
-    localStorage.setItem('compass_offset', '0');
+    zmienOffset(0);
 }
 
 function handleOrientation(e) {
     const rawHeading = pobierzKursZdarzenia(e);
     if (rawHeading === null) return;
+
+    const absolutny = e.type === 'deviceorientationabsolute' || e.absolute === true
+        || typeof e.webkitCompassHeading === 'number';
+    if (absolutny) uzywaAbsoluteCompass = true;
+    else if (uzywaAbsoluteCompass) return;
 
     const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
         ? screen.orientation.angle
@@ -307,6 +319,10 @@ function handleOrientation(e) {
     currentHeading += diff * 0.25;
     currentHeading = (currentHeading + 360) % 360;
 
+    odswiezKompas();
+}
+
+function odswiezKompas() {
     const arrow = document.getElementById('phone-arrow');
     if (arrow) {
         arrow.style.transform = `rotate(${currentHeading}deg)`;
@@ -494,6 +510,7 @@ function wybierzNadajnik(txId) {
         wyczyscLinieNadajnika();
         selectedTxId = null;
         renderList();
+        if (mapViewMode === 'radar') renderRadar();
         return;
     }
 
@@ -517,6 +534,7 @@ function wyczyscLinieNadajnika() {
 function rysujLinieDoNadajnika(tx, dopasujWidok = true) {
     if (!map || !tx) return;
 
+    const byloOtwarte = !dopasujWidok && targetMarker && targetMarker.isPopupOpen();
     wyczyscLinieNadajnika();
 
     const txCoords = [tx.lat, tx.lon];
@@ -539,12 +557,8 @@ function rysujLinieDoNadajnika(tx, dopasujWidok = true) {
             dashArray: '8, 8'
         }).addTo(map);
 
-        targetMarker.bindPopup(`<b>${escapeHTML(tx.name)}</b><br>Odległość: <b>${dist} km</b> · Azymut: <b>${bear}°</b>`);
-        if (dopasujWidok) {
-            targetMarker.openPopup();
-            const bounds = L.latLngBounds([userCoords, txCoords]);
-            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
-        }
+        targetMarker.bindPopup(`<b>${escapeHTML(tx.name)}</b><br>Odległość: <b>${dist} km</b> · Azymut: <b>${bear}°</b>`, { autoPan: false });
+        if (dopasujWidok) wycentrujMape();
     } else {
         targetMarker.bindPopup(`<b>${escapeHTML(tx.name)}</b><br><small>Brak pozycji GPS do wyznaczenia linii</small>`);
         if (dopasujWidok) {
@@ -552,6 +566,7 @@ function rysujLinieDoNadajnika(tx, dopasujWidok = true) {
             map.setView(txCoords, 13, { animate: true });
         }
     }
+    if (byloOtwarte) targetMarker.openPopup();
 }
 
 function calculateDistance(lat1, lon1, lat2, lon2) {
@@ -701,7 +716,7 @@ function setMapViewMode(mode) {
     if (radarWrap) radarWrap.style.display = mapViewMode === 'radar' ? 'block' : 'none';
 
     if (mapViewMode === 'map' && map) {
-        setTimeout(() => map.invalidateSize(), 120);
+        setTimeout(() => { map.invalidateSize(); wycentrujMape(); }, 120);
     } else if (mapViewMode === 'radar') {
         renderRadar();
     }

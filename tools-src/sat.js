@@ -165,6 +165,7 @@ function filterUnicableTable() {
 function initMap() {
     if (typeof L === 'undefined') {
         setSatViewMode('radar');
+        startGPS();
         return;
     }
 
@@ -195,13 +196,17 @@ function initMap() {
         "Mapa": osm
     }, null, { position: 'topright' }).addTo(map);
 
+    startGPS();
+}
+
+function startGPS() {
     if (navigator.geolocation) {
         ustawStatusGPS(`<div class="gps-placeholder" style="padding: 8px;">⏳ Pobieram pozycję GPS...</div>`);
         navigator.geolocation.watchPosition(position => {
             userCoords = [position.coords.latitude, position.coords.longitude];
             ustawStatusGPS("");
 
-            if (!userMarker) {
+            if (map && !userMarker) {
                 map.setView(userCoords, 16);
                 userMarker = L.circleMarker(userCoords, {
                     color: '#ffffff',
@@ -218,7 +223,7 @@ function initMap() {
                     iconAnchor: [1.5, 50]
                 });
                 headingMarker = L.marker(userCoords, { icon: headingIcon }).addTo(map);
-            } else {
+            } else if (map) {
                 userMarker.setLatLng(userCoords);
                 headingMarker.setLatLng(userCoords);
             }
@@ -263,23 +268,46 @@ function setupCompass() {
     window.addEventListener('deviceorientation', onOrientation, true);
 }
 
+// Przycisk „Kompas” (iOS wymaga zgody po kliknięciu)
+async function initCompass() {
+    const DOE = window.DeviceOrientationEvent;
+    if (!DOE) return alert("To urządzenie nie obsługuje kompasu.");
+    try {
+        if (typeof DOE.requestPermission === 'function' && await DOE.requestPermission() !== 'granted') {
+            return alert("Brak zgody na dostęp do kompasu.");
+        }
+    } catch (err) {
+        return alert("Nie udało się włączyć kompasu: " + err.message);
+    }
+    setupCompass();
+    const btn = document.getElementById('compass-btn');
+    if (btn) btn.innerText = '🧭 Kompas ✓';
+}
+
 function zmienOffset(val) {
-    compassOffset = parseInt(val, 10) || 0;
+    const nowy = parseInt(val, 10) || 0;
+    const roznica = nowy - compassOffset;
+    compassOffset = nowy;
+    currentHeading = ((currentHeading + roznica) % 360 + 360) % 360;
     document.getElementById('offset-val').innerText = compassOffset;
     localStorage.setItem('compass_offset', compassOffset);
+    odswiezKompas();
 }
 
 function resetOffset() {
-    compassOffset = 0;
     const range = document.getElementById('offsetRange');
     if (range) range.value = 0;
-    document.getElementById('offset-val').innerText = '0';
-    localStorage.setItem('compass_offset', '0');
+    zmienOffset(0);
 }
 
 function handleOrientation(e) {
     const rawHeading = pobierzKursZdarzenia(e);
     if (rawHeading === null) return;
+
+    const absolutny = e.type === 'deviceorientationabsolute' || e.absolute === true
+        || typeof e.webkitCompassHeading === 'number';
+    if (absolutny) uzywaAbsoluteCompass = true;
+    else if (uzywaAbsoluteCompass) return;
 
     const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
         ? screen.orientation.angle
@@ -294,6 +322,10 @@ function handleOrientation(e) {
     currentHeading += diff * 0.25;
     currentHeading = (currentHeading + 360) % 360;
 
+    odswiezKompas();
+}
+
+function odswiezKompas() {
     const arrow = document.getElementById('phone-arrow');
     if (arrow) {
         arrow.style.transform = `rotate(${currentHeading}deg)`;
@@ -403,7 +435,7 @@ function zbudujKarteSatelity(sat) {
             <div class="sat-info">
                 <span class="sat-name">${escapeHTML(sat.name)}</span>
                 <span class="sat-pos">Pozycja: ${escapeHTML(posLabel)}</span>
-                <span class="sat-angles">Azymut: ${az} | Elewacja: ${el}</span>
+                <span class="sat-angles">Azymut: ${az} | Elewacja: ${el}${parseInt(el, 10) < 0 ? ' ⚠️ pod horyzontem' : ''}</span>
             </div>
         </div>
         <button type="button" class="btn-line">${isActive ? 'WYBRANY' : 'WYBIERZ'}</button>
@@ -471,6 +503,7 @@ function wybierzSatelite(satId) {
         }
         selectedSatId = null;
         displaySatellites();
+        if (satViewMode === 'radar') renderSatRadar();
         return;
     }
 
@@ -491,6 +524,7 @@ function wybierzSatelite(satId) {
 function rysujLinieKierunku(sat, az, el, wycentruj = true) {
     if (!userCoords || !map) return;
 
+    const byloOtwarte = !wycentruj && currentLine && currentLine.isPopupOpen();
     if (currentLine) {
         map.removeLayer(currentLine);
         currentLine = null;
@@ -513,10 +547,10 @@ function rysujLinieKierunku(sat, az, el, wycentruj = true) {
         dashArray: '8, 8'
     }).addTo(map);
 
-    currentLine.bindPopup(`<b>${escapeHTML(sat.name)}</b><br>Azymut: <b>${az}°</b> · Elewacja: <b>${el}°</b>`);
+    currentLine.bindPopup(`<b>${escapeHTML(sat.name)}</b><br>Azymut: <b>${az}°</b> · Elewacja: <b>${el}°</b>`, { autoPan: false });
+    if (byloOtwarte) currentLine.openPopup();
     if (wycentruj) {
-        currentLine.openPopup();
-        map.setView(userCoords, 16, { animate: true });
+        wycentrujMape();
     }
 }
 
@@ -671,7 +705,7 @@ function setSatViewMode(mode) {
     if (radarWrap) radarWrap.style.display = satViewMode === 'radar' ? 'block' : 'none';
 
     if (satViewMode === 'map' && map) {
-        setTimeout(() => map.invalidateSize(), 120);
+        setTimeout(() => { map.invalidateSize(); wycentrujMape(); }, 120);
     } else if (satViewMode === 'radar') {
         renderSatRadar();
     }
