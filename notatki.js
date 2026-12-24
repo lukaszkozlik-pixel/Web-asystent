@@ -29,6 +29,15 @@ async function bezpiecznyZapisSyncthing() {
     }
 }
 
+function zapiszLustroNotatek(lista) {
+    try {
+        localStorage.setItem('ksiegowosc_notatki', JSON.stringify(
+            lista.map(({ id, data, tytul, tresc }) => ({ id, data, tytul, tresc }))));
+    } catch (err) {
+        console.warn("Brak miejsca na kopię notatek w localStorage:", err);
+    }
+}
+
 // --- INDEXEDDB ---
 function initNotatkiDB() {
     return new Promise((resolve, reject) => {
@@ -134,9 +143,6 @@ async function zaladujNotatkiZIndexedDB() {
 }
 
 async function przywrocNotatkiIZdjeciaDoDB(listaNotatek, listaZdjec) {
-    await dbOperacja(STORE_NOTATKI, 'readwrite', store => store.clear());
-    await dbOperacja(STORE_NOTATKI_ZDJECIA, 'readwrite', store => store.clear());
-
     const mapaId = new Map();
     const bazaCzasu = Date.now();
     const przygotowaneNotatki = [];
@@ -156,28 +162,29 @@ async function przywrocNotatkiIZdjeciaDoDB(listaNotatek, listaZdjec) {
         });
     }
 
-    await zapiszKolejnoscNotatekWJednejTransakcji(przygotowaneNotatki);
-
+    // Najpierw dekodujemy zdjęcia – uszkodzony plik nie skasuje obecnych danych
+    const zdjecia = [];
     for (const z of listaZdjec) {
-        const doceloweNoteId = mapaId.has(z.noteId) ? mapaId.get(z.noteId) : z.noteId;
-        if (doceloweNoteId == null || !z.dataBase64) continue;
-
+        const noteId = mapaId.has(z.noteId) ? mapaId.get(z.noteId) : z.noteId;
+        if (noteId == null || !z.dataBase64) continue;
         const blob = base64NaBlob(z.dataBase64, z.type || 'image/jpeg');
-        await dbOperacja(STORE_NOTATKI_ZDJECIA, 'readwrite', store => store.add({
-            noteId: doceloweNoteId,
-            name: z.name || 'zdjecie.jpg',
-            type: z.type || blob.type || 'image/jpeg',
-            size: blob.size,
-            blob: blob
-        }));
+        zdjecia.push({ noteId, name: z.name || 'zdjecie.jpg', type: z.type || blob.type, size: blob.size, blob });
     }
 
-    localStorage.setItem('ksiegowosc_notatki', JSON.stringify(przygotowaneNotatki.map(n => ({
-        id: n.id,
-        data: n.data,
-        tytul: n.tytul,
-        tresc: n.tresc
-    }))));
+    // Czyszczenie i zapis w jednej transakcji: wszystko albo nic
+    await new Promise((resolve, reject) => {
+        const tx = notatkiDB.transaction([STORE_NOTATKI, STORE_NOTATKI_ZDJECIA], 'readwrite');
+        const sn = tx.objectStore(STORE_NOTATKI);
+        const sz = tx.objectStore(STORE_NOTATKI_ZDJECIA);
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        sn.clear();
+        sz.clear();
+        przygotowaneNotatki.forEach(n => sn.put(n));
+        zdjecia.forEach(z => sz.add(z));
+    });
+
+    zapiszLustroNotatek(przygotowaneNotatki);
 }
 
 // --- FORMULARZ I LISTA NOTATEK ---
@@ -241,7 +248,21 @@ function usunRoboczeZdjecie(index) {
     renderujRoboczeZdjeciaFormularza();
 }
 
+let trwaZapisNotatki = false;
+
 async function zapiszNotatke() {
+    if (trwaZapisNotatki) return; // podwójne kliknięcie tworzyło duplikaty
+    trwaZapisNotatki = true;
+    try {
+        await zapiszNotatkeDoBazy();
+    } catch (err) {
+        alert("Nie udało się zapisać notatki: " + (err?.message || err));
+    } finally {
+        trwaZapisNotatki = false;
+    }
+}
+
+async function zapiszNotatkeDoBazy() {
     const editIndex = parseInt(document.getElementById('edit-note-index').value, 10);
     const tytul = document.getElementById('note-title').value.trim();
     const tresc = document.getElementById('note-content').value.trim();
@@ -300,12 +321,7 @@ async function zapiszNotatke() {
     }
 
     await zaladujNotatkiZIndexedDB();
-    localStorage.setItem('ksiegowosc_notatki', JSON.stringify(notatki.map(n => ({
-        id: n.id,
-        data: n.data,
-        tytul: n.tytul,
-        tresc: n.tresc
-    }))));
+    zapiszLustroNotatek(notatki);
 
     roboczeZdjeciaFormularza = [];
     renderujNotatki();
@@ -381,12 +397,7 @@ async function usunNotatke(index) {
     }
 
     notatki.splice(index, 1);
-    localStorage.setItem('ksiegowosc_notatki', JSON.stringify(notatki.map(n => ({
-        id: n.id,
-        data: n.data,
-        tytul: n.tytul,
-        tresc: n.tresc
-    }))));
+    zapiszLustroNotatek(notatki);
 
     renderujNotatki();
     await bezpiecznyZapisSyncthing();
@@ -442,6 +453,17 @@ function zwolnijUrlZdjecLightbox() {
 function inicjalizujGestyLightboxu() {
     const stage = document.getElementById('lightbox-stage');
     if (!stage) return;
+
+    let startX = null;
+    stage.addEventListener('touchstart', e => {
+        startX = e.touches.length === 1 ? e.touches[0].clientX : null;
+    }, { passive: true });
+    stage.addEventListener('touchend', e => {
+        if (startX === null) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        startX = null;
+        if (Math.abs(dx) > 50) przelaczZdjecieLightbox(dx < 0 ? 1 : -1);
+    });
 
     document.addEventListener('keydown', e => {
         const lb = document.getElementById('note-photo-lightbox');

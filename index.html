@@ -2,8 +2,8 @@
 <html lang="pl">
 <head>
     <title>Sat-asystent</title>
-    <meta name="version" content="3.5">
-    <meta name="build-date" content="2026-12-05">
+    <meta name="version" content="3.7">
+    <meta name="build-date" content="2026-12-24">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="manifest.json">
@@ -49,6 +49,8 @@
         <button class="btn-add-main btn-note-accent" onclick="otworzFormularzNotatki()">＋ Dodaj nową notatkę</button>
         <div class="card">
             <h3>Twoje notatki</h3>
+            <input type="search" id="global-search-input" class="search-input" placeholder="🔍 Szukaj w notatkach..." oninput="wykonajWyszukiwanie(this.value)">
+            <div id="global-search-results" class="search-results-panel" style="display:none;"></div>
             <div id="lista-notatek"></div>
         </div>
     </div>

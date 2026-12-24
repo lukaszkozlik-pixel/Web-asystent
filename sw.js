@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Sat-asystent-v3.5';
+const CACHE_NAME = 'Sat-asystent-v3.7';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -19,6 +19,13 @@ const ASSETS_TO_CACHE = [
   './tools-src/internet.js',
   './tools-src/monitoring.html',
   './tools-src/monitoring.js',
+  './vendor/leaflet.js',
+  './vendor/leaflet.css',
+  './vendor/images/layers.png',
+  './vendor/images/layers-2x.png',
+  './vendor/images/marker-icon.png',
+  './vendor/images/marker-icon-2x.png',
+  './vendor/images/marker-shadow.png',
   './icon-192.png',
   './icon-512.png'
 ];
@@ -26,7 +33,7 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
+      return cache.addAll(ASSETS_TO_CACHE.map(u => new Request(u, { cache: 'reload' })));
     })
   );
   self.skipWaiting();
@@ -37,7 +44,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) return caches.delete(key);
+          if (key.startsWith('Sat-asystent-') && key !== CACHE_NAME) return caches.delete(key);
         })
       );
     })
@@ -61,12 +68,12 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') {
+  if (event.request.method !== 'GET' || event.request.cache === 'no-store') {
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    caches.match(event.request, { ignoreSearch: event.request.mode === 'navigate' }).then((cachedResponse) => {
       if (cachedResponse) {
         return cachedResponse;
       }

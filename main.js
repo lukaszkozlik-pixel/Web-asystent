@@ -235,6 +235,29 @@ function toggleBackupMenu() {
     }
 }
 
+const KLUCZE_USTAWIEN = ['sat_asystent_kolory', 'compass_offset', 'web_asystent_domyslny_modul'];
+
+// Zapamiętanie folderu Syncthing między uruchomieniami
+function folderDB(tryb, operacja) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open('SatAsystentSystemDB', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('uchwyty');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('uchwyty', tryb);
+            const req = operacja(tx.objectStore('uchwyty'));
+            tx.oncomplete = () => { db.close(); resolve(req.result); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+        };
+    });
+}
+
+function opiszPrzyciskSyncthing() {
+    const btn = document.getElementById('btn-connect-syncthing');
+    if (btn && syncthingDirHandle) btn.textContent = `✅ Folder: ${syncthingDirHandle.name} (zmień)`;
+}
+
 async function zbudujPelnaBazeDoKopi() {
     const wszystkieZdjecia = await pobierzWszystkieZdjeciaZDB();
     const zserializowaneZdjecia = [];
@@ -263,7 +286,10 @@ async function zbudujPelnaBazeDoKopi() {
         dvbtUlubioneTx: JSON.parse(localStorage.getItem('dvbt_ulubione_tx')) || [],
         dvbtWlasneTx: JSON.parse(localStorage.getItem('dvbt_wlasne_tx')) || [],
         satUlubione: JSON.parse(localStorage.getItem('sat_ulubione')) || [],
-        satWlasne: JSON.parse(localStorage.getItem('sat_wlasne')) || []
+        satWlasne: JSON.parse(localStorage.getItem('sat_wlasne')) || [],
+        ustawienia: Object.fromEntries(KLUCZE_USTAWIEN
+            .map(k => [k, localStorage.getItem(k)])
+            .filter(([, v]) => v !== null))
     };
 }
 
@@ -338,6 +364,12 @@ async function przywracajBaze(event) {
                 }
             });
 
+            KLUCZE_USTAWIEN.forEach(k => {
+                const v = zawartosc.ustawienia?.[k];
+                if (typeof v === 'string') localStorage.setItem(k, v);
+            });
+            inicjalizujUstawieniaKolorow();
+
             await przywrocNotatkiIZdjeciaDoDB(zawartosc.notatki, zawartosc.notatkiZdjecia || []);
             await zaladujNotatkiZIndexedDB();
 
@@ -359,6 +391,8 @@ async function podlaczFolderSyncthing() {
 
     try {
         syncthingDirHandle = await window.showDirectoryPicker();
+        await folderDB('readwrite', st => st.put(syncthingDirHandle, 'syncthing')).catch(console.warn);
+        opiszPrzyciskSyncthing();
         alert("✅ Folder Syncthing został pomyślnie podłączony! Od teraz dane będą zapisywane tam automatycznie.");
         await zapiszDoSyncthing();
     } catch (err) {
@@ -412,6 +446,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     await zaladujNotatkiZIndexedDB();
 
     renderujNotatki();
+    inicjalizujGestyLightboxu();
+    syncthingDirHandle = await folderDB('readonly', st => st.get('syncthing')).catch(() => null) || null;
+    opiszPrzyciskSyncthing();
     inicjalizujPrzytrzymanieZakladek();
     informacjeOApce();
 });
@@ -446,6 +483,10 @@ function pokazPowiadomienieONowejWersji(pokaz = true) {
 }
 
 if ('serviceWorker' in navigator) {
+    const bylKontroler = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (bylKontroler) pokazPowiadomienieONowejWersji();
+    });
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
             .then(reg => console.log('Service Worker zarejestrowany:', reg.scope))

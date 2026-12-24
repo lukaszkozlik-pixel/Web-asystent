@@ -112,14 +112,24 @@ async function wymusAktualizacjeApki() {
     }
 
     try {
+        // Bez sieci nie czyścimy cache – aplikacja przestałaby się otwierać
+        const test = await fetch('./manifest.json', { cache: 'no-store' });
+        if (!test.ok) throw new Error(test.status);
+    } catch {
+        alert("Brak połączenia z serwerem. Spróbuj ponownie przy dostępie do internetu.");
+        return;
+    }
+
+    try {
         if ('serviceWorker' in navigator) {
-            const registrations = await navigator.serviceWorker.getRegistrations();
+            const registrations = [await navigator.serviceWorker.getRegistration()].filter(Boolean);
             for (const reg of registrations) {
                 try {
                     await reg.update();
                     if (reg.waiting) {
                         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
                     }
+                    await reg.unregister(); // świeża instalacja i pełny cache po przeładowaniu
                 } catch (err) {
                     console.warn("Błąd aktualizacji Service Workera:", err);
                 }
@@ -128,7 +138,7 @@ async function wymusAktualizacjeApki() {
 
         if ('caches' in window) {
             const keys = await caches.keys();
-            await Promise.all(keys.map(key => caches.delete(key)));
+            await Promise.all(keys.filter(k => k.startsWith('Sat-asystent-')).map(key => caches.delete(key)));
         }
     } catch (err) {
         console.warn("Błąd podczas czyszczenia cache:", err);
