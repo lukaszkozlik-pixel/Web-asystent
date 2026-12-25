@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Sat-asystent-v3.7';
+const CACHE_NAME = 'Sat-asystent-v45.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -9,6 +9,8 @@ const ASSETS_TO_CACHE = [
   './ustawienia.js',
   './tools-src/dvbt.html',
   './tools-src/dvbt.js',
+  './tools-src/dvbt-import.js',
+  './baza-dvbt.json',
   './tools-src/dvbt.css',
   './tools-src/sat.html',
   './tools-src/sat.js',
@@ -26,6 +28,11 @@ const ASSETS_TO_CACHE = [
   './vendor/images/marker-icon.png',
   './vendor/images/marker-icon-2x.png',
   './vendor/images/marker-shadow.png',
+  './tools-src/zapisz-wynik.js',
+  './tools-src/maszty.html',
+  './tools-src/maszty.js',
+  './tools-src/maszty-import.js',
+  './baza-masztow.json',
   './icon-192.png',
   './icon-512.png'
 ];
@@ -69,6 +76,16 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || event.request.cache === 'no-store') {
+    return;
+  }
+
+  if (/\/baza-(masztow|dvbt)\.json$/.test(event.request.url)) {
+    event.respondWith(fetch(event.request).then(res => {
+      if (!res.ok) throw new Error(res.status);
+      const kopia = res.clone();
+      caches.open(CACHE_NAME).then(c => c.put(event.request, kopia));
+      return res;
+    }).catch(() => caches.match(event.request)));
     return;
   }
 
