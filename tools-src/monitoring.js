@@ -122,10 +122,13 @@ function calcHDD() {
     const sizes = [1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 
     const perBayRequired = totalTB / bays;
-    const singleDriveSize = sizes.find(s => s * 0.91 >= perBayRequired) || Math.ceil(perBayRequired / 0.91);
+    const pasujacy = sizes.find(s => s * 0.91 >= perBayRequired);
+    // Gdy nawet 20 TB w każdej zatoce nie wystarczy, liczymy potrzebną liczbę dysków
+    const singleDriveSize = pasujacy || 20;
+    const dyski = pasujacy ? bays : Math.ceil(totalTB / (20 * 0.91));
 
-    const totalNominalTB = singleDriveSize * bays;
-    const recLabel = bays > 1 ? `${bays}× ${singleDriveSize} TB` : `1× ${singleDriveSize} TB`;
+    const totalNominalTB = singleDriveSize * dyski;
+    const recLabel = `${dyski}× ${singleDriveSize} TB`;
 
     const usableTB = totalNominalTB * 0.91;
     const realDays = (usableTB * 1024) / gbPerDay;
@@ -137,6 +140,10 @@ function calcHDD() {
     document.getElementById('usableSpace').innerText = `${usableTB.toFixed(2)} TB (z ${totalNominalTB} TB)`;
 
     let alerts = [];
+
+    if (dyski > bays) {
+        alerts.push(`🚨 Za mało zatok: potrzeba min. ${dyski} dysków po 20 TB, a wybrano ${bays}. Użyj większego NVR, kilku rejestratorów albo skróć czas nagrywania.`);
+    }
 
     if (bays > 1 && singleDriveSize === 1 && totalTB < 1.8) {
         alerts.push(`💡 Masz ${bays} zatoki, ale łączne zapotrzebowanie to ~${totalTB.toFixed(2)} TB. W praktyce często wystarczy 1 większy dysk (np. 2 TB lub 4 TB) zamiast obsadzać wszystkie ${bays} zatoki.`);
@@ -212,14 +219,17 @@ function calcPoE() {
     const rawWatts = cams * wattPerCam;
     const safeWatts = rawWatts * 1.2;
 
-    let switchPorts = cams <= 4 ? 4 : (cams <= 8 ? 8 : (cams <= 16 ? 16 : 24));
+    const switchPorts = [4, 8, 16, 24, 48].find(p => p >= cams) || 48;
+    const liczbaSwitchy = Math.ceil(cams / 48);
     const budgets = [36, 60, 96, 120, 150, 250, 370, 500];
     const recBudget = budgets.find(b => b >= safeWatts) || Math.ceil(safeWatts / 50) * 50;
 
     document.getElementById('poeRes').innerText = `Wymagany standard: ${stdName}`;
     document.getElementById('poeRawWatt').innerText = `${rawWatts.toFixed(1)} W (${cams} × ${wattPerCam} W)`;
     document.getElementById('poeSafeWatt').innerText = `~${safeWatts.toFixed(1)} W`;
-    document.getElementById('poeSwitchRec').innerText = `${switchPorts}-port (min. ${recBudget}W)`;
+    document.getElementById('poeSwitchRec').innerText = liczbaSwitchy > 1
+        ? `${liczbaSwitchy}× 48-port (min. ${Math.ceil(safeWatts / liczbaSwitchy / 50) * 50}W każdy)`
+        : `${switchPorts}-port (min. ${recBudget}W)`;
     document.getElementById('poeStdLimit').innerText = stdLimitText;
 
     if (cableLen > 100 && cableLen <= 250) {

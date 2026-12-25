@@ -12,17 +12,47 @@ if (Number.isNaN(compassOffset)) compassOffset = 0;
 const STORAGE_FAV_TX_KEY = 'dvbt_ulubione_tx';
 const STORAGE_CUSTOM_TX_KEY = 'dvbt_wlasne_tx';
 
-const defaultTransmitters = [
-    { id: "katowice-kosztowy", name: "RTCN Katowice / Kosztowy", lat: 50.1878, lon: 19.1161, info: "UHF / VHF" },
-    { id: "wisla-skrzyczne", name: "RTON Wisła / Skrzyczne", lat: 49.6844, lon: 19.0303, info: "UHF / VHF" },
-    { id: "ostrava-hostalkovice", name: "Ostrava / Hostálkovice", lat: 49.8514, lon: 18.2111, info: "CZ DVB-T2" },
-    { id: "rybnik-chwalowice", name: "Rybnik / Chwałowice", lat: 50.0658, lon: 18.5539, info: "Lokalny / L2" },
-    { id: "krakow-choragwica", name: "RTCN Kraków / Chorągwica", lat: 50.0086, lon: 20.1381, info: "UHF / VHF" },
-    { id: "czestochowa-wreczyca", name: "RTCN Częstochowa / Wręczyca", lat: 50.8850, lon: 18.8050, info: "UHF / VHF" },
-    { id: "kielce-swiety-krzyz", name: "RTCN Kielce / Święty Krzyż", lat: 50.8781, lon: 21.0556, info: "UHF / VHF" },
-    { id: "wroclaw-sleza", name: "RTCN Wrocław / Ślęża", lat: 50.8658, lon: 16.7089, info: "UHF / VHF" },
-    { id: "klodzko-czarna-gora", name: "RTON Kłodzko / Czarna Góra", lat: 50.2519, lon: 16.8439, info: "UHF / VHF" }
-];
+// Nadajniki z pliku ../baza-dvbt.json (część polską można zaktualizować z CSV UKE)
+let defaultTransmitters = [];
+let bazaDvbt = null;
+
+function ustawBazeDvbt(baza) {
+    bazaDvbt = baza;
+    // stałe identyfikatory, żeby nie zgubić ulubionych
+    const STARE = [['katowice-kosztowy', /kosztowy/i], ['wisla-skrzyczne', /skrzyczne/i], ['rybnik-chwalowice', /chwałowice/i],
+        ['krakow-choragwica', /chorągwica/i], ['czestochowa-wreczyca', /wręczyca/i]];
+    const opis = x => [...x.mux.map(([m, ch, erp, pol]) => `${m} k.${ch} ${pol} ${erp} kW`), x.uwaga].filter(Boolean).join(' · ') || 'UHF / VHF';
+    defaultTransmitters = [...baza.uke, ...baza.inne].map(x => ({
+        id: x.id || STARE.find(([, wzor]) => wzor.test(x.n))?.[0] || `uke-${x.lat}-${x.lon}`,
+        name: x.n, lat: x.lat, lon: x.lon, info: opis(x)
+    }));
+    const stopka = document.getElementById('dvbt-baza-info');
+    if (stopka) stopka.textContent = `Polska: pozwolenia UKE z ${baza.data} (${baza.uke.length} obiektów).`;
+    renderList();
+    if (mapViewMode === 'radar') renderRadar();
+}
+
+async function wczytajBazeDvbt() {
+    const plik = await fetch('../baza-dvbt.json').then(r => r.json()).catch(() => null);
+    let wlasna = null;
+    try { wlasna = JSON.parse(localStorage.getItem('dvbt_baza_uke')); } catch { }
+    if (!plik) return ustawStatusGPS('⚠️ Nie udało się wczytać bazy nadajników.');
+    ustawBazeDvbt(wlasna && wlasna.data > plik.data ? { ...plik, data: wlasna.data, uke: wlasna.uke } : plik);
+}
+
+async function importujBazeDvbt(input) {
+    const plik = input.files[0];
+    input.value = '';
+    if (!plik || !bazaDvbt) return;
+    const uke = parsujUKE(new TextDecoder('windows-1250').decode(await plik.arrayBuffer()), new Date().toLocaleDateString('sv-SE'));
+    if (!uke.length) return alert('To nie wygląda na wykaz UKE (pozwolenia_ntc_r_….csv). Baza bez zmian.');
+    if (!confirm(`Znaleziono ${uke.length} obiektów (obecnie ${bazaDvbt.uke.length}). Zastąpić polską część bazy?`)) return;
+    const data = plik.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] || new Date().toLocaleDateString('sv-SE');
+    ustawBazeDvbt({ ...bazaDvbt, data, uke });
+    try { localStorage.setItem('dvbt_baza_uke', JSON.stringify({ data, uke })); }
+    catch (err) { alert('Nie udało się zapisać bazy: ' + err.message); }
+}
+
 
 const defaultFavoriteIds = [
     "katowice-kosztowy",
@@ -78,6 +108,7 @@ const freqReferenceData = [
 ];
 
 document.addEventListener("DOMContentLoaded", () => {
+    wczytajBazeDvbt();
     const range = document.getElementById('offsetRange');
     if (range) {
         range.value = compassOffset;
@@ -190,7 +221,7 @@ function initMap(lat, lon) {
 
     map = L.map('map', { zoomControl: false }).setView([startLat, startLon], 15);
 
-    const streetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const streetMap = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { referrerPolicy: 'strict-origin-when-cross-origin',
         attribution: '© OpenStreetMap'
     });
 
@@ -472,10 +503,12 @@ function renderList() {
         all.sort((a, b) => a.dist - b.dist);
     }
 
-    const favorites = all.filter(tx => favoriteTxIds.includes(tx.id));
+    // Główna lista: 10 najbliższych i ulubione, razem według odległości (bez GPS: same ulubione)
+    const glowne = new Set(all.filter((tx, i) => (userCoords && i < 10) || favoriteTxIds.includes(tx.id)).map(tx => tx.id));
+    const favorites = all.filter(tx => glowne.has(tx.id));
     const filterQ = (document.getElementById('otherTxFilterInput')?.value || '').trim().toLowerCase();
     const others = all.filter(tx => {
-        if (favoriteTxIds.includes(tx.id)) return false;
+        if (glowne.has(tx.id)) return false;
         if (!filterQ) return true;
         return (
             tx.name.toLowerCase().includes(filterQ) ||
@@ -484,7 +517,7 @@ function renderList() {
     });
 
     if (otherCountEl) {
-        otherCountEl.innerText = String(all.filter(tx => !favoriteTxIds.includes(tx.id)).length);
+        otherCountEl.innerText = String(all.length - glowne.size);
     }
 
     favContainer.innerHTML = "";
@@ -789,7 +822,8 @@ function renderRadar() {
             bear: calculateBearing(userCoords[0], userCoords[1], tx.lat, tx.lon)
         }));
 
-        all.forEach(tx => {
+        all.sort((a, b) => a.dist - b.dist);
+        all.filter((tx, i) => i < 15 || tx.id === selectedTxId || favoriteTxIds.includes(tx.id)).forEach(tx => {
             const r = Math.min(tx.dist / maxRangeKm, 1) * maxRadius;
             const angleRad = ((tx.bear - 90) * Math.PI) / 180;
             const px = Math.cos(angleRad) * r;

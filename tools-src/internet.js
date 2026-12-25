@@ -166,10 +166,11 @@ function calcSubnet() {
 /* --- 2. PRZELICZNIK PRĘDKOŚCI I BUDŻET PASMA --- */
 function formatDuration(totalSeconds) {
     if (!isFinite(totalSeconds) || totalSeconds <= 0) return "-";
-    if (totalSeconds < 60) return `${Math.round(totalSeconds)}s`;
+    totalSeconds = Math.round(totalSeconds);
+    if (totalSeconds < 60) return `${totalSeconds}s`;
     const hours = Math.floor(totalSeconds / 3600);
     const mins = Math.floor((totalSeconds % 3600) / 60);
-    const secs = Math.round(totalSeconds % 60);
+    const secs = totalSeconds % 60;
     if (hours > 0) return `${hours}h ${mins}m ${secs}s`;
     return `${mins}m ${secs}s`;
 }

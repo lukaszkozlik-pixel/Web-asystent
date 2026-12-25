@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maszty LTE / 5G</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../vendor/leaflet.css">
+    <link rel="stylesheet" href="sat.css">
+    <style>#sat-map-view-container:fullscreen #map { height: 100vh; }</style>
+    <script src="../vendor/leaflet.js"></script>
+</head>
+<body>
+<header>
+    <div class="header-spacer"></div>
+    <h1>Maszty LTE / 5G</h1>
+    <button class="btn-compass" onclick="initCompass()">🧭 Kompas</button>
+</header>
+<div class="container">
+    <select id="mOperator" style="width:100%;padding:10px;margin-bottom:8px;">
+        <option value="">Wszyscy operatorzy</option><option>Orange</option><option>Play</option><option>T-Mobile</option><option>Plus</option>
+    </select>
+    <input type="search" id="mSzukaj" placeholder="Miejscowość lub ulica…" style="width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;">
+    <div class="compass-calibration">
+        <span>🧭 Korekta kompasu: <b id="offset-val">0</b>°</span>
+        <input type="range" id="offsetRange" min="-180" max="180" value="0" step="5" oninput="zmienOffset(this.value)">
+        <button type="button" class="btn-reset-offset" onclick="zmienOffset(0)">Reset</button>
+    </div>
+    <div class="sat-mode-switch">
+        <button type="button" id="btn-sat-mode-map" class="sat-mode-btn active" onclick="setViewMode('map')">🗺️ Mapa</button>
+        <button type="button" id="btn-sat-mode-radar" class="sat-mode-btn" onclick="setViewMode('radar')">🎯 Radar offline</button>
+    </div>
+    <div id="sat-map-view-container" class="map-wrapper">
+        <div id="map"></div>
+        <button type="button" class="btn-recenter" title="Wycentruj na mojej pozycji" onclick="wycentruj()">⌖</button>
+        <button type="button" class="btn-fullscreen" title="Pełny ekran mapy" onclick="pelnyEkran()">⛶</button>
+    </div>
+    <div id="sat-radar-view-container" class="sat-radar-box" style="display:none;">
+        <canvas id="satRadarCanvas"></canvas>
+        <div id="sat-radar-info-bar" class="sat-radar-info-bar"></div>
+    </div>
+    <div id="mLista"></div>
+    <p style="font-size:.75rem;color:#64748b;">20 najbliższych. <span id="mBaza"></span></p>
+        <label style="display:block;padding:12px;border-radius:8px;background:#34495e;color:#fff;text-align:center;font-weight:bold;cursor:pointer;">
+            🔄 Aktualizuj bazę (CSV z BTSearch)<input type="file" id="mPlik" accept=".csv,text/csv" hidden>
+        </label>
+</div>
+<script src="maszty-import.js"></script>
+<script src="maszty.js"></script>
+</body>
+</html>

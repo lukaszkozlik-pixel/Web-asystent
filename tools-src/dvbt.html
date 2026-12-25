@@ -51,7 +51,7 @@
 
         <div class="section-box">
             <div class="section-header-row">
-                <span class="section-title">⭐ Ulubione nadajniki</span>
+                <span class="section-title">📡 Najbliższe i ulubione nadajniki</span>
                 <button type="button" id="btn-toggle-tx-form" class="btn-small-action" onclick="otworzFormularzNadajnika()">＋ Dodaj</button>
             </div>
 
@@ -97,6 +97,10 @@
                 <div id="other-transmitter-list"></div>
             </div>
         </div>
+        <p id="dvbt-baza-info" style="font-size:.75rem;color:#64748b;"></p>
+        <label style="display:block;padding:12px;margin-bottom:12px;border-radius:8px;background:#34495e;color:#fff;text-align:center;font-weight:bold;cursor:pointer;">
+            🔄 Aktualizuj bazę (CSV z UKE)<input type="file" accept=".csv,text/csv" hidden onchange="importujBazeDvbt(this)">
+        </label>
     </div>
 
     <!-- ZAKŁADKA 2: PARAMETRY NADAWANIA I POMIARÓW + TABELA KANAŁÓW -->
@@ -321,6 +325,7 @@
     </div>
 </div>
 
+<script src="dvbt-import.js"></script>
 <script src="dvbt.js"></script>
 </body>
 </html>

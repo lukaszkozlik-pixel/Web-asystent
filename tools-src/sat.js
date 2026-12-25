@@ -15,12 +15,59 @@ const STORAGE_CUSTOM_SAT_KEY = 'sat_wlasne';
 let customAccs = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
 
 const defaultSatellites = [
-    { id: "hotbird-13e",   name: "Hotbird 13°E",   lon: 13.0,  lat: 0.0 },
-    { id: "astra-19-2e",   name: "Astra 19.2°E",   lon: 19.2,  lat: 0.0 },
-    { id: "astra-23-5e",   name: "Astra 23.5°E",   lon: 23.5,  lat: 0.0 },
-    { id: "thor-0-8w",     name: "Thor 0.8°W",     lon: -0.8,  lat: 0.0 },
-    { id: "hispasat-30w",  name: "Hispasat 30°W",  lon: -30.0, lat: 0.0 }
+    { id: "express-53e", name: "Express 53°E", lon: 53.0, lat: 0.0 },
+    { id: "azerspace-46e", name: "Azerspace 46°E", lon: 46.0, lat: 0.0 },
+    { id: "turksat-42e", name: "Türksat 42°E", lon: 42.0, lat: 0.0 },
+    { id: "hellas-39e", name: "Hellas Sat 39°E", lon: 39.0, lat: 0.0 },
+    { id: "eutelsat-36e", name: "Eutelsat 36°E", lon: 36.0, lat: 0.0 },
+    { id: "astra-28-2e", name: "Astra 28.2°E", lon: 28.2, lat: 0.0 },
+    { id: "badr-26e", name: "Badr / Es'hail 26°E", lon: 26.0, lat: 0.0 },
+    { id: "astra-23-5e", name: "Astra 23.5°E", lon: 23.5, lat: 0.0 },
+    { id: "eutelsat-21-5e", name: "Eutelsat 21.5°E", lon: 21.5, lat: 0.0 },
+    { id: "astra-19-2e", name: "Astra 19.2°E", lon: 19.2, lat: 0.0 },
+    { id: "eutelsat-16e", name: "Eutelsat 16°E", lon: 16.0, lat: 0.0 },
+    { id: "hotbird-13e", name: "Hotbird 13°E", lon: 13.0, lat: 0.0 },
+    { id: "eutelsat-9e", name: "Eutelsat 9°E", lon: 9.0, lat: 0.0 },
+    { id: "eutelsat-7e", name: "Eutelsat 7°E", lon: 7.0, lat: 0.0 },
+    { id: "astra-4-8e", name: "Astra 4.8°E", lon: 4.8, lat: 0.0 },
+    { id: "thor-0-8w", name: "Thor 0.8°W", lon: -0.8, lat: 0.0 },
+    { id: "amos-4w", name: "Amos 4°W", lon: -4.0, lat: 0.0 },
+    { id: "eutelsat-5w", name: "Eutelsat 5 West 5°W", lon: -5.0, lat: 0.0 },
+    { id: "nilesat-7w", name: "Nilesat 7°W", lon: -7.0, lat: 0.0 },
+    { id: "eutelsat-8w", name: "Eutelsat 8 West 8°W", lon: -8.0, lat: 0.0 },
+    { id: "eutelsat-12-5w", name: "Eutelsat 12 West 12.5°W", lon: -12.5, lat: 0.0 },
+    { id: "telstar-15w", name: "Telstar 15°W", lon: -15.0, lat: 0.0 },
+    { id: "ses-22w", name: "SES 22°W", lon: -22.0, lat: 0.0 },
+    { id: "hispasat-30w", name: "Hispasat 30°W", lon: -30.0, lat: 0.0 }
 ];
+
+// Kto głównie korzysta z pozycji (orientacyjnie)
+const satKraje = {
+    "express-53e": "Rosja i Azja Środkowa",
+    "azerspace-46e": "Azerbejdżan, Azja Środkowa, Afryka",
+    "turksat-42e": "Turcja",
+    "hellas-39e": "Grecja, Cypr, Bułgaria (Bulsatcom), Rumunia",
+    "eutelsat-36e": "Rosja, Afryka",
+    "astra-28-2e": "Wielka Brytania i Irlandia (Sky, Freesat)",
+    "badr-26e": "Kraje arabskie",
+    "astra-23-5e": "Czechy i Słowacja (Skylink), Holandia i Belgia (Canal Digitaal)",
+    "eutelsat-21-5e": "Afryka Północna, Bliski Wschód",
+    "astra-19-2e": "Niemcy, Austria, Francja, Hiszpania",
+    "eutelsat-16e": "Bałkany, Europa Środkowa",
+    "hotbird-13e": "Polska (Polsat Box, Canal+), Włochy, Szwajcaria, Grecja",
+    "eutelsat-9e": "Europa: transmisje sportowe i kanały różnych krajów",
+    "eutelsat-7e": "Turcja, Afryka",
+    "astra-4-8e": "Skandynawia, kraje bałtyckie, Ukraina",
+    "thor-0-8w": "Skandynawia, Rumunia i Węgry (Digi), Słowacja",
+    "amos-4w": "Izrael, Europa Środkowa",
+    "eutelsat-5w": "Francja (Fransat), Włochy, Afryka Północna",
+    "nilesat-7w": "Egipt i kraje arabskie",
+    "eutelsat-8w": "Bliski Wschód, Afryka Północna",
+    "eutelsat-12-5w": "Włochy, transmisje newsowe i sportowe",
+    "telstar-15w": "Ameryki, Europa: głównie transmisje",
+    "ses-22w": "Afryka, transmisje sportowe",
+    "hispasat-30w": "Portugalia (NOS, MEO), Hiszpania"
+};
 
 const defaultFavoriteSatIds = [
     "hotbird-13e",
@@ -169,7 +216,7 @@ function initMap() {
         return;
     }
 
-    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { referrerPolicy: 'strict-origin-when-cross-origin',
         maxZoom: 19,
         attribution: '© OpenStreetMap'
     });
@@ -435,6 +482,7 @@ function zbudujKarteSatelity(sat) {
             <div class="sat-info">
                 <span class="sat-name">${escapeHTML(sat.name)}</span>
                 <span class="sat-pos">Pozycja: ${escapeHTML(posLabel)}</span>
+                ${satKraje[sat.id] ? `<span class="sat-pos">📺 ${satKraje[sat.id]}</span>` : ''}
                 <span class="sat-angles">Azymut: ${az} | Elewacja: ${el}${parseInt(el, 10) < 0 ? ' ⚠️ pod horyzontem' : ''}</span>
             </div>
         </div>
@@ -469,6 +517,7 @@ function displaySatellites() {
         if (!filterQ) return true;
         return (
             s.name.toLowerCase().includes(filterQ) ||
+            (satKraje[s.id] || '').toLowerCase().includes(filterQ) ||
             formatujPozycjeOrbitalna(s.lon).toLowerCase().includes(filterQ)
         );
     });
