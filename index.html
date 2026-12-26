@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
     <title>Sat-asystent</title>
-    <meta name="version" content="5.0>
+    <meta name="version" content="5.0.1">
     <meta name="build-date" content="2026-12-24">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -31,9 +31,13 @@
                 <span class="label">TV Satelitarna</span>
             </div>
 
-            <div class="tile" onclick="location.href='tools-src/monitoring.html'">
-                <span class="icon">📹</span>
-                <span class="label">Monitoring CCTV</span>
+            
+            <div class="tile" onclick="location.href='tools-src/maszty.html'">
+                <span class="icon"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="#1a73e8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 22l4-13 4 13M9.5 17h5"/><circle cx="12" cy="7" r="1.5"/>
+                    <path d="M8.5 10.5a5 5 0 0 1 0-7M15.5 3.5a5 5 0 0 1 0 7M5.5 13a8.5 8.5 0 0 1 0-12M18.500 1a8.500 8.500 0 0 1 0 12"/>
+                    </svg></span>
+                <span class="label">Maszty LTE / 5G</span>
             </div>
 
             <div class="tile" onclick="location.href='tools-src/internet.html'">
@@ -41,9 +45,9 @@
                 <span class="label">Internet i LTE</span>
             </div>
 
-            <div class="tile" onclick="location.href='tools-src/maszty.html'">
-                <span class="icon">🗼</span>
-                <span class="label">Maszty LTE / 5G</span>
+            <div class="tile" onclick="location.href='tools-src/monitoring.html'">
+                <span class="icon">📹</span>
+                <span class="label">Monitoring CCTV</span>
             </div>
 
         </div>
@@ -52,6 +56,7 @@
     <!-- WIDOK 1: NOTATKI -->
     <div id="widok-notatek" class="view">
         <button class="btn-add-main btn-note-accent" onclick="otworzFormularzNotatki()">＋ Dodaj nową notatkę</button>
+        <button class="btn-add-main" style="background:#34495e;" onclick="otworzPomiary()">📶 Zapisz pomiary</button>
         <div class="card">
             <h3>Twoje notatki</h3>
             <input type="search" id="global-search-input" class="search-input" placeholder="🔍 Szukaj w notatkach..." oninput="wykonajWyszukiwanie(this.value)">
@@ -118,6 +123,25 @@
 
     </div>
 
+    <!-- FORMULARZ POMIARÓW -->
+    <div id="widok-pomiarow" class="view card">
+        <h2>Pomiary</h2>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button type="button" id="pom-tab-dvbt" class="btn-primary" style="margin:0;" onclick="pomiaryZakladka('dvbt')">📺 DVB-T</button>
+            <button type="button" id="pom-tab-sat" class="btn-primary" style="margin:0;" onclick="pomiaryZakladka('sat')">🛰️ SAT</button>
+        </div>
+        <label>Klient / obiekt:</label>
+        <input type="text" id="pom-klient" style="margin-bottom:10px;">
+        <div id="pom-satelita-box"><label>Satelita:</label><select id="pom-satelita" style="margin-bottom:10px;"></select></div>
+        <div id="pom-wiersze"></div>
+        <button type="button" class="btn-secondary" onclick="pomiaryDodaj()">＋ Dodaj własny</button>
+        <label style="display:block;margin-top:10px;">Uwagi:</label>
+        <textarea id="pom-uwagi" rows="3"></textarea>
+        <button type="button" class="btn-primary btn-note-accent" onclick="pomiaryDoNotatki()">Utwórz notatkę z pomiarów</button>
+        <button type="button" class="btn-secondary" onclick="pomiaryWyczysc()">Wyczyść pomiary</button>
+        <button type="button" class="btn-secondary" onclick="pokazWidok('widok-notatek')">Wróć</button>
+    </div>
+
     <!-- FORMULARZ NOTATKI -->
     <div id="widok-formularza-notatki" class="view card">
         <h2 id="note-form-title">Nowa notatka</h2>
@@ -164,6 +188,7 @@
     </footer>
 
     <script src="notatki.js"></script>
+    <script src="pomiary.js"></script>
     <script src="ustawienia.js"></script>
     <script src="main.js"></script>
 </body>

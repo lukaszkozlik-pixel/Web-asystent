@@ -1,4 +1,4 @@
-const CACHE_NAME = 'Sat-asystent-v45.0';
+const CACHE_NAME = 'Sat-asystent-v5.0.1';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -33,6 +33,8 @@ const ASSETS_TO_CACHE = [
   './tools-src/maszty.js',
   './tools-src/maszty-import.js',
   './baza-masztow.json',
+  './pomiary.js',
+  './tools-src/kompas-status.js',
   './icon-192.png',
   './icon-512.png'
 ];

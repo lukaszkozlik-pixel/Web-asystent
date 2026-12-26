@@ -350,10 +350,11 @@ function renderujNotatki() {
                         <strong style="font-size: 1.05rem; color: #2c3e50;">${bezpiecznyTekstNotatki(n.tytul)}</strong>
                         <small style="color: #888;">${bezpiecznyTekstNotatki(n.data)}</small>
                     </div>
-                    <p style="margin: 4px 0 8px 0; white-space: pre-wrap; font-size: 0.95rem;">${bezpiecznyTekstNotatki(n.tresc)}</p>
+                    <p style="margin: 4px 0 8px 0; white-space: pre-wrap; font-size: 0.95rem;">${formatujTrescNotatki(n.tresc)}</p>
                 </div>
                 <div class="event-actions" style="margin-top: 8px;">
                     ${przyciskZdjec}
+                    <button class="btn-edit" onclick="kopiujNotatke(${index}, this)">📋 Kopiuj</button>
                     <button class="btn-edit" onclick="edytujNotatke(${index})">Edytuj</button>
                     <button class="btn-delete" onclick="usunNotatke(${index})">Usuń</button>
                 </div>
@@ -472,4 +473,40 @@ function inicjalizujGestyLightboxu() {
         if (e.key === 'ArrowLeft') przelaczZdjecieLightbox(-1);
         if (e.key === 'ArrowRight') przelaczZdjecieLightbox(1);
     });
+}
+// Wyróżnienia na liście: „=== Nagłówek ===” w kolorze, pogrubione nazwy kanałów i „Uwagi:”.
+// Sama treść notatki pozostaje zwykłym tekstem.
+function formatujTrescNotatki(tresc) {
+    const linie = String(tresc ?? '').split('\n');
+    return linie.map((linia, i) => {
+        const naglowek = linia.match(/^=== (.+) ===\s*$/);
+        if (naglowek) {
+            const kolor = naglowek[1] === 'DVB-T' ? '#1a73e8' : '#78106E';
+            return `<span style="font-weight:bold;font-size:1.05rem;color:${kolor};border-bottom:2px solid ${kolor};">${bezpiecznyTekstNotatki(naglowek[1])}</span>`;
+        }
+        const tekst = bezpiecznyTekstNotatki(linia);
+        if (/^  /.test(linie[i + 1] || '') && !/^ /.test(linia)) return `<strong>${tekst}</strong>`;
+        return tekst.replace(/^Uwagi:/, '<strong>Uwagi:</strong>');
+    }).join('\n');
+}
+
+// Kopiuje w dwóch postaciach: z formatowaniem (e-mail, Word, Dokumenty) i jako zwykły tekst (*nagłówki* dla WhatsAppa)
+async function kopiujNotatke(index, przycisk) {
+    const n = notatki[index];
+    const zwykly = `${n.tytul} (${n.data})\n\n${String(n.tresc ?? '').replace(/^=== (.+) ===[ \t]*$/gm, '*$1*')}`;
+    const html = `<div><b>${bezpiecznyTekstNotatki(n.tytul)}</b> (${bezpiecznyTekstNotatki(n.data)})<br><br>${formatujTrescNotatki(n.tresc).replace(/\n/g, '<br>')}</div>`;
+    try {
+        if (window.ClipboardItem && navigator.clipboard.write) {
+            await navigator.clipboard.write([new ClipboardItem({
+                'text/html': new Blob([html], { type: 'text/html' }),
+                'text/plain': new Blob([zwykly], { type: 'text/plain' })
+            })]);
+        } else {
+            await navigator.clipboard.writeText(zwykly);
+        }
+        przycisk.textContent = '✅ Skopiowano';
+        setTimeout(() => { przycisk.textContent = '📋 Kopiuj'; }, 2000);
+    } catch (err) {
+        alert('Nie udało się skopiować: ' + err.message);
+    }
 }

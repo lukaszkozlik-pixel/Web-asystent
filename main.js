@@ -58,7 +58,7 @@ function pokazWidok(idWidoku) {
     docelowy.classList.add('active');
 
     const menu = document.getElementById('glowne-menu-zakladek');
-    const formularze = ['widok-formularza-notatki'];
+    const formularze = ['widok-formularza-notatki', 'widok-pomiarow'];
 
     if (menu) {
         menu.style.display = formularze.includes(idWidoku) ? 'none' : 'flex';
