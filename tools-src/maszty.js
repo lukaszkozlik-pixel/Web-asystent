@@ -2,7 +2,7 @@
 (() => {
 const $ = id => document.getElementById(id);
 const KOLORY = { 'Orange': '#f97316', 'T-Mobile': '#e20074', 'Play': '#7c3aed', 'Plus': '#16a34a' };
-let pos = null, mapa, ja, warstwa, wybrany = null, kurs = 0, widok = 'map', sm = null, absolutny = false, lista = [];
+let pos = null, mapa, ja, warstwa, wybrany = null, kurs = 0, widok = 'map', igla = null, sm = null, absolutny = false, lista = [];
 
 const rad = d => d * Math.PI / 180;
 const km = (a, b, c, d) => 12742 * Math.asin(Math.sqrt(Math.sin(rad(c - a) / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(rad(d - b) / 2) ** 2));
@@ -149,11 +149,18 @@ function radar() {
 function kompas(e) {
     const ios = typeof e.webkitCompassHeading === 'number';
     if (!ios && typeof e.alpha !== 'number') return;
-    if (ios || e.absolute) absolutny = true; else if (absolutny) return;
+    if (ios || e.absolute || e.type === 'deviceorientationabsolute') absolutny = Date.now();
+    else if (Date.now() - absolutny < 1500) return;
     const offset = parseInt(localStorage.getItem('compass_offset'), 10) || 0;
     const nowy = (ios ? e.webkitCompassHeading : 360 - e.alpha) + (screen.orientation?.angle || 0) + offset;
     kurs = (kurs + (((nowy - kurs) % 360 + 540) % 360 - 180) * 0.25 + 360) % 360;
+    obrocIgle();
     if (widok === 'radar') radar();
+}
+
+function obrocIgle() {
+    const igla = $('phone-arrow');
+    if (igla) igla.style.transform = `rotate(${kurs}deg)`;
 }
 
 function setViewMode(tryb) {
@@ -181,6 +188,7 @@ function zmienOffset(val) {
     localStorage.setItem('compass_offset', nowy);
     kurs = ((kurs + nowy - stary) % 360 + 360) % 360;
     $('offset-val').innerText = $('offsetRange').value = nowy;
+    obrocIgle();
     radar();
 }
 
@@ -225,6 +233,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mapa) {
             if (!ja) ja = L.circleMarker(nowa, { radius: 8, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).addTo(mapa);
             ja.setLatLng(nowa);
+            if (!igla) {
+                const icon = L.divIcon({ className: 'phone-heading-wrapper', html: '<div class="phone-heading" id="phone-arrow"></div>', iconSize: [3, 150], iconAnchor: [1.5, 50] });
+                igla = L.marker(nowa, { icon, interactive: false }).addTo(mapa);
+                obrocIgle();
+            }
+            igla.setLatLng(nowa);
         }
         if (ruch) { pos = nowa; przelicz(); }
         if (pierwsza) wycentruj();

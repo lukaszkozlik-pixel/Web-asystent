@@ -334,8 +334,8 @@ function handleOrientation(e) {
 
     const absolutny = e.type === 'deviceorientationabsolute' || e.absolute === true
         || typeof e.webkitCompassHeading === 'number';
-    if (absolutny) uzywaAbsoluteCompass = true;
-    else if (uzywaAbsoluteCompass) return;
+    if (absolutny) uzywaAbsoluteCompass = Date.now();
+    else if (Date.now() - uzywaAbsoluteCompass < 1500) return;
 
     const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
         ? screen.orientation.angle
@@ -503,9 +503,10 @@ function renderList() {
         all.sort((a, b) => a.dist - b.dist);
     }
 
-    // Główna lista: 10 najbliższych i ulubione, razem według odległości (bez GPS: same ulubione)
-    const glowne = new Set(all.filter((tx, i) => (userCoords && i < 10) || favoriteTxIds.includes(tx.id)).map(tx => tx.id));
-    const favorites = all.filter(tx => glowne.has(tx.id));
+    // Najpierw ulubione (od najbliższego), potem 10 najbliższych spoza ulubionych
+    const favorites = all.filter(tx => favoriteTxIds.includes(tx.id));
+    const najblizsze = userCoords ? all.filter(tx => !favoriteTxIds.includes(tx.id)).slice(0, 10) : [];
+    const glowne = new Set([...favorites, ...najblizsze].map(tx => tx.id));
     const filterQ = (document.getElementById('otherTxFilterInput')?.value || '').trim().toLowerCase();
     const others = all.filter(tx => {
         if (glowne.has(tx.id)) return false;
@@ -525,6 +526,14 @@ function renderList() {
         favContainer.innerHTML = `<div class="gps-placeholder">Brak ulubionych nadajników. Kliknij ☆ przy wybranym obiekcie lub dodaj własny.</div>`;
     } else {
         favorites.forEach(tx => favContainer.appendChild(zbudujKarteNadajnika(tx)));
+    }
+    if (najblizsze.length) {
+        const naglowek = document.createElement('div');
+        naglowek.className = 'section-title';
+        naglowek.textContent = '📡 10 najbliższych';
+        naglowek.style.margin = '14px 0 8px';
+        favContainer.appendChild(naglowek);
+        najblizsze.forEach(tx => favContainer.appendChild(zbudujKarteNadajnika(tx)));
     }
 
     otherContainer.innerHTML = "";

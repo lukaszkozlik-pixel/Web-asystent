@@ -353,8 +353,8 @@ function handleOrientation(e) {
 
     const absolutny = e.type === 'deviceorientationabsolute' || e.absolute === true
         || typeof e.webkitCompassHeading === 'number';
-    if (absolutny) uzywaAbsoluteCompass = true;
-    else if (uzywaAbsoluteCompass) return;
+    if (absolutny) uzywaAbsoluteCompass = Date.now();
+    else if (Date.now() - uzywaAbsoluteCompass < 1500) return;
 
     const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
         ? screen.orientation.angle
